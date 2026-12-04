@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#122b25"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest?v=9"><link rel="apple-touch-icon" href="icon.png?v=9">
-<link rel="stylesheet" href="style.css?v=9"><title>Em Dia</title>
-<script src="app.js?v=9" defer></script>
+<link rel="manifest" href="manifest.webmanifest?v=10"><link rel="apple-touch-icon" href="icon.png?v=10">
+<link rel="stylesheet" href="style.css?v=10"><title>Em Dia</title>
+<script src="app.js?v=10" defer></script>
 </head>
 <body>
 <div class="app">
@@ -61,6 +61,14 @@
 <label class="check"><input name="guarantee" type="checkbox">Vinculado ao limite do cartão</label>
 <p class="form-error" id="investmentError" role="status"></p>
 <div class="actions"><button type="button" id="removeInvestment" class="danger" hidden>Excluir</button><button class="primary">Salvar investimento</button></div>
+</form></dialog>
+<dialog id="cdiCalculator"><form id="cdiForm">
+<div class="dialog-head"><h2>Simular rendimento</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
+<label>Investimento <select name="investment" required></select></label>
+<div class="fields"><label>CDI anual usado (%) <input name="annualRate" inputmode="decimal" placeholder="Ex.: 14,50" required></label><label>Dias úteis <input name="days" type="number" min="1" max="2520" value="21" required></label></div>
+<div class="actions"><button class="primary">Calcular</button></div>
+<p id="cdiResult" role="status"></p>
+<p class="note">Estimativa bruta com CDI constante, sem impostos, taxas ou novos aportes.</p>
 </form></dialog>
 <dialog id="config"><div class="dialog-head"><h2>Compartilhamento</h2><button class="icon close" aria-label="Fechar">×</button></div>
 <div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link copiado no outro aparelho" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>

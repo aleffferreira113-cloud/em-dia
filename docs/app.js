@@ -128,11 +128,40 @@ function renderInvestments() {
     return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
   }).join('');
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
-    +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button><label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
+    +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'+(investments.length ? '<button class="file-button" data-cdi-calculator>Simular CDI</button>' : '')+'<label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
     +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')
     +'<p class="note">Valores manuais, guardados neste aparelho. O saldo inclui valores que servem de garantia.</p>';
   $('#investmentImport').onchange = importInvestments;
 }
+function openCdiCalculator() {
+  const form = $('#cdiForm');
+  form.reset();
+  form.elements.investment.innerHTML = '<option value="all">Todos os investimentos</option>'+investments.map(item=>
+    '<option value="'+item.id+'">'+escape(item.bank+' · '+item.product)+'</option>').join('');
+  $('#cdiResult').textContent = '';
+  $('#cdiCalculator').showModal();
+}
+function projectedYield(items, annualRate, days) {
+  const dailyDI = Math.expm1(Math.log1p(annualRate/100)/252);
+  return Math.round(items.reduce((total,item)=>total+item.balance*Math.expm1(days*Math.log1p(dailyDI*item.cdi/100)),0));
+}
+$('#cdiForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const text = fields.annualRate.value.trim();
+  const rate = Number(text.replace(',','.'));
+  const days = Number(fields.days.value);
+  const selected = fields.investment.value;
+  const items = selected==='all' ? investments : investments.filter(item=>item.id===selected);
+  const result = $('#cdiResult');
+  if (!/^\d+(?:[,.]\d+)?$/.test(text) || rate>100 || !Number.isInteger(days) || days<1 || days>2520 || !items.length) {
+    result.textContent = 'Informe uma taxa anual entre 0% e 100% e de 1 a 2.520 dias úteis.';
+    return;
+  }
+  const gain = projectedYield(items,rate,days);
+  const balance = items.reduce((total,item)=>total+item.balance,0);
+  result.textContent = 'Rendimento bruto estimado: '+money(gain)+' · Saldo projetado: '+money(balance+gain);
+});
 function storeInvestments(next) {
   localStorage.setItem(investmentsStorage,JSON.stringify(next));
   investments = next;
@@ -488,6 +517,7 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-cdi-calculator')) { openCdiCalculator(); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
     openInvestment(button.dataset.investment);
     return;
@@ -600,7 +630,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=9',location.href);
+  const url=new URL('./?v=10',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
