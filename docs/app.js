@@ -99,12 +99,21 @@ function render() {
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
     const paidPercent = sum(debts) ? Math.round(100*paid/sum(debts)) : 0;
-    $('#view').innerHTML = '<section class="hero"><div class="hero-main"><p>Falta pagar no mês</p><strong>'+money(sum(due))+'</strong><span class="hero-count">'+due.length+' contas em aberto</span><div class="payment-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p>'+money(paid)+' pagos <span>'+paidPercent+'%</span></p></div></div><div class="metrics"><div><span>Recebido</span><b class="positive">'+money(received)+'</b></div><div><span>Saldo previsto</span><b>'+money(sum(incomes)-sum(debts))+'</b></div></div></section>'
+    $('#view').innerHTML = '<section class="home-overview" aria-label="Resumo do mês"><h2>Falta pagar</h2><strong>'+money(sum(due))+'</strong>'
+      +'<p class="home-count">'+due.length+' '+(due.length===1?'conta em aberto':'contas em aberto')+'</p>'
+      +'<div class="quick-actions" aria-label="Atalhos">'
+      +'<button data-add="debt"><span aria-hidden="true">＋</span>Nova dívida</button>'
+      +'<button data-add="income"><span aria-hidden="true">↙</span>Novo ganho</button>'
+      +'<button '+(banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
+      +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div>'
+      +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
+      +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
       +(data.rows.length===0 && !connection ? '<section class="section panel empty connect-card"><p>Já usa o Em Dia em outro aparelho?</p><button data-connect class="primary">Conectar minhas contas</button></section>' : '')
+      +'<section class="section home-due"><div class="section-head"><h2>Próximos vencimentos</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
+      +alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section>'
       +'<div class="dashboard-grid">'
       +'<section class="section"><div class="section-head"><h2>Últimas parcelas</h2></div>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</section>'
-      +'<section class="section"><div class="section-head"><h2>Falta só mais uma</h2></div>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</section>'
-      +'<section class="section"><div class="section-head"><h2>Próximos vencimentos</h2></div>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section></div>';
+      +'<section class="section"><div class="section-head"><h2>Falta só mais uma</h2></div>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</section></div>';
     if (month==='2026-12' && debts.some(row=>row.id.startsWith('print-'))) {
       $('#view').insertAdjacentHTML('beforeend','<p class="note">Importação dos prints de dezembro. Os lançamentos visíveis correspondem ao saldo em aberto. O app anterior registrava mais R$ 905,23 em despesas sem detalhes nos prints.</p>');
     }
@@ -413,6 +422,13 @@ function saveBanks(next) {
   $('#bankEditor').close();
   render();
 }
+function updateTransferBalances() {
+  const fields = $('#bankTransferForm').elements;
+  const [from,to] = [fields.from.value,fields.to.value].map(id=>banks.find(bank=>bank.id===id));
+  $('#transferFromBalance').textContent = from ? 'Saldo: '+money(from.amount) : '';
+  $('#transferToBalance').textContent = to ? 'Saldo: '+money(to.amount) : '';
+  $('#useFullBankBalance').disabled = !from || from.amount<=0;
+}
 function openBankTransfer() {
   const form = $('#bankTransferForm');
   form.reset();
@@ -422,8 +438,31 @@ function openBankTransfer() {
   form.elements.date.value = today();
   form.elements.date.max = today();
   $('#bankTransferError').textContent = '';
+  delete form.elements.amount.dataset.autoFilled;
+  updateTransferBalances();
   $('#bankTransferEditor').showModal();
 }
+$('#bankTransferForm')?.addEventListener('change',event=>{
+  const field = event.target;
+  if (field.name==='from') {
+    const amount = event.currentTarget.elements.amount;
+    if (amount.dataset.autoFilled) {
+      amount.value = '';
+      delete amount.dataset.autoFilled;
+    }
+  }
+  if (field.name==='from' || field.name==='to') updateTransferBalances();
+});
+$('#bankTransferForm')?.addEventListener('input',event=>{
+  if (event.target.name==='amount') delete event.target.dataset.autoFilled;
+});
+$('#useFullBankBalance')?.addEventListener('click',()=>{
+  const fields = $('#bankTransferForm').elements;
+  const from = banks.find(bank=>bank.id===fields.from.value);
+  if (!from || from.amount<=0) return;
+  fields.amount.value = (from.amount/100).toFixed(2).replace('.',',');
+  fields.amount.dataset.autoFilled = 'true';
+});
 $('#bankTransferForm')?.addEventListener('submit',event=>{
   event.preventDefault();
   const fields = event.currentTarget.elements;
@@ -588,6 +627,7 @@ $('#entry').addEventListener('submit',async event=>{
   if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions])) {
     month = row.date.slice(0,7);
     if (row.type==='debt') period = debtPeriod(row.date);
+    if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'ganhos';
     $('#editor').close();
     render();
   }
@@ -605,6 +645,7 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
   if (button.hasAttribute('data-cdi-calculator')) { openCdiCalculator(); return; }
@@ -720,7 +761,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=12',location.href);
+  const url=new URL('./?v=14',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -785,6 +826,7 @@ window.addEventListener('storage',event=>{
   if (event.key!==bankLedgerStorage) return;
   ({banks,transfers}=readBankLedger());
   if (page==='bancos') render();
+  if ($('#bankTransferEditor')?.open) updateTransferBalances();
 });
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) void refresh();});
 setInterval(()=>{if (!document.hidden && !document.querySelector('dialog[open]')) void refresh();},30000);
