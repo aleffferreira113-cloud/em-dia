@@ -237,7 +237,11 @@ function renderInvestments() {
       return '<div class="row investment-row"><button class="row-text" data-investment="'+escape(item.id)+'"><span>'+escape(item.product)+'</span>'
         +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'+lines
         +(!figure && item.yield != null ? '<small>'+money(item.yield)+' de rendimento informado</small>' : '')
-        +(item.redeemable != null ? '<small>'+money(item.redeemable)+' disponíveis para resgate (informado)</small>' : '')
+        +(item.redeemable != null ? '<small>Resgate líquido informado: '+money(item.redeemable)+'</small>' : '')
+        +(item.netYield != null ? '<small>Rendimento líquido informado: '+money(item.netYield)+'</small>' : '')
+        +(item.redemptionUpdatedAt ? '<small>Resgate atualizado em '+new Intl.DateTimeFormat('pt-BR',{
+          dateStyle:'short',timeStyle:'short',timeZone:'America/Fortaleza'
+        }).format(new Date(item.redemptionUpdatedAt))+'</small>' : '')
         +'</button><b>'+money(item.balance)+'</b></div>';
     }).join('');
     return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
@@ -252,6 +256,7 @@ function renderInvestments() {
     +'</section>'
     +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'
     +(investments.some(item=>item.lots?.length) ? '<button class="file-button" data-refresh-cdi'+(cdiHistory.loading?' disabled':'')+'>Atualizar CDI</button>' : '')
+    +(investments.length ? '<button class="file-button" data-edit-redemption>Atualizar resgate líquido</button>' : '')
     +'<label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
     +(cdiStatus?'<p class="note" role="status">'+cdiStatus+'</p>':'')
     +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')
@@ -342,6 +347,44 @@ function addContribution(lot) {
 }
 $('#addContribution')?.addEventListener('click',()=>addContribution());
 function storeInvestments(next) { return updateDetails({investments:next}); }
+function showRedemptionFields() {
+  const form = $('#redemptionForm');
+  const item = investments.find(investment=>investment.id===form.elements.investment.value);
+  const decimal = value => value==null ? '' : (value/100).toFixed(2).replace('.',',');
+  form.elements.redeemable.value = decimal(item?.redeemable);
+  form.elements.netYield.value = decimal(item?.netYield);
+  $('#redemptionError').textContent = '';
+}
+function openRedemptionEditor() {
+  const form = $('#redemptionForm');
+  form.elements.investment.innerHTML = investments.map(item=>
+    '<option value="'+escape(item.id)+'">'+escape(item.bank+' · '+item.product)+'</option>').join('');
+  if (!investments.length) return;
+  form.elements.investment.value = investments[0].id;
+  showRedemptionFields();
+  $('#redemptionEditor').showModal();
+}
+$('#redemptionForm')?.addEventListener('change',event=>{
+  if (event.target.name==='investment') showRedemptionFields();
+});
+$('#redemptionForm')?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const item = investments.find(investment=>investment.id===fields.investment.value);
+  const redeemable = parseCardAmount(fields.redeemable.value);
+  const netYield = fields.netYield.value.trim() ? parseCardAmount(fields.netYield.value) : null;
+  const next = {...item,redeemable,netYield,redemptionUpdatedAt:new Date().toISOString()};
+  const error = $('#redemptionError');
+  if (!item || !validInvestment(next)) {
+    error.textContent = 'Confira os valores informados pelo banco.';
+    return;
+  }
+  try {
+    await storeInvestments(investments.map(investment=>investment.id===item.id ? next : investment));
+    $('#redemptionEditor').close();
+    message('Resgate líquido atualizado.');
+  } catch(failure) { error.textContent = failure.message || 'Não foi possível salvar.'; }
+});
 function openInvestment(id) {
   const item = investments.find(investment=>investment.id===id);
   investmentId = item?.id ?? null;
@@ -369,7 +412,9 @@ function validInvestment(item) {
     && text(item.bank,45) && text(item.product,65)
     && cents(item.balance) && Number.isFinite(item.cdi) && item.cdi>0 && item.cdi<=1000
     && (item.yield===null || cents(item.yield))
-    && (item.redeemable===null || cents(item.redeemable) && item.redeemable<=item.balance)
+    && (item.redeemable===null || cents(item.redeemable))
+    && (item.netYield==null || cents(item.netYield))
+    && (item.redemptionUpdatedAt===undefined || typeof item.redemptionUpdatedAt==='string' && Number.isFinite(Date.parse(item.redemptionUpdatedAt)))
     && [null,'bruto','líquido'].includes(item.yieldType) && typeof item.guarantee==='boolean'
     && (item.lots===undefined || Array.isArray(item.lots) && item.lots.length<=300 && item.lots.every(validLot))
     && [undefined,'','fixed'].includes(item.taxTreatment);
@@ -407,7 +452,8 @@ $('#investmentForm')?.addEventListener('submit',async event=>{
     id:investmentId ?? uniqueId(), bank:fields.bank.value.trim(),product:fields.product.value.trim(),
     balance:parseCardAmount(fields.balance.value),cdi:Number(fields.cdi.value.trim().replace(',','.')),
     yield:optional(fields.yield),yieldType:current?.yieldType ?? null,redeemable:optional(fields.redeemable),guarantee:fields.guarantee.checked,
-    lots,taxTreatment:fields.taxTreatment.value
+    lots,taxTreatment:fields.taxTreatment.value,netYield:current?.netYield ?? null,
+    redemptionUpdatedAt:current?.redemptionUpdatedAt
   };
   if (!validInvestment(item)) {
     $('#investmentError').textContent = 'Confira os campos, as datas dos aportes e o valor disponível para resgate.';
@@ -922,6 +968,7 @@ $('#view').onclick=event=>{
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
+  if (button.hasAttribute('data-edit-redemption')) { openRedemptionEditor(); return; }
   if (button.hasAttribute('data-refresh-cdi')) { void fetchCdiHistory(true); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
     openInvestment(button.dataset.investment);
@@ -1035,7 +1082,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=23',location.href);
+  const url=new URL('./?v=24',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
