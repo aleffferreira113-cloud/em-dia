@@ -93,7 +93,7 @@ function endpointValid(endpoint) {
 }
 async function api(target, payload) {
   const controller = new AbortController();
-  const timeout = setTimeout(()=>controller.abort(),20000);
+  const timeout = setTimeout(()=>controller.abort(),28000);
   try {
     const response = await fetch(target.endpoint,{
     method:'POST', credentials:'omit',
@@ -101,10 +101,18 @@ async function api(target, payload) {
     body:JSON.stringify({...payload,key:target.key}),
     signal:controller.signal
     });
-    if (!response.ok) throw new Error('O Apps Script não respondeu.');
+    if (!response.ok) throw new Error('O Apps Script não respondeu (HTTP '+response.status+').');
     return await response.json();
   } finally {
     clearTimeout(timeout);
+  }
+}
+async function readRemote(target, onRetry) {
+  try {
+    return await api(target,{action:'read'});
+  } catch {
+    onRetry?.();
+    return await api(target,{action:'read'});
   }
 }
 async function save(rows) {
@@ -135,7 +143,7 @@ async function refresh() {
   if (!connection || busy) return;
   busy = true;
   try {
-    const result = await api(connection,{action:'read'});
+    const result = await readRemote(connection);
     if (!result.ok) throw new Error(result.error);
     syncState = 'Sincronizado';
     if (result.data.revision!==data.revision) setData(result.data);
@@ -220,15 +228,19 @@ function updateConfig() {
 $('#settings').onclick=()=>{updateConfig();$('#config').showModal();};
 const syncStatus = value => {$('#connectionStatus').textContent=value;};
 async function connect(target, fromInvite = false) {
-  if (busy) return;
+  if (busy) {
+    syncStatus('Já estou buscando suas contas. Aguarde um instante.');
+    return;
+  }
   if (!endpointValid(target.endpoint) || !/^[a-zA-Z0-9_-]{24,128}$/.test(target.key)) {
     syncStatus('Confira o link ou a chave de acesso.');
     return;
   }
   busy=true;
   syncStatus('Buscando suas contas…');
+  if ($('#useInvite')) $('#useInvite').textContent='Conectando…';
   try {
-    let result=await api(target,{action:'read'});
+    let result=await readRemote(target,()=>syncStatus('O Apps Script demorou. Tentando mais uma vez…'));
     if (!result.ok) throw new Error(result.error);
     if (!fromInvite && !result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para a conta compartilhada?')) {
       result=await api(target,{action:'save',revision:result.data.revision,rows:data.rows});
@@ -248,13 +260,21 @@ async function connect(target, fromInvite = false) {
     message('');
     if (fromInvite) {
       history.replaceState(null,'','#inicio');
-      $('#inviteForm')?.reset();
+      if ($('#inviteInput')) $('#inviteInput').value='';
+      else $('#inviteForm')?.reset();
       $('#config').close();
       render();
     }
   } catch(error) {
-    syncStatus('Não consegui carregar as contas. Confira a conexão e tente usar o link de novo.');
-  } finally {busy=false;}
+    const detail = error.name==='AbortError' ? 'O Apps Script demorou demais para responder.' :
+      error.name==='TypeError' ? 'O navegador não conseguiu acessar o Apps Script.' :
+      error.name==='SyntaxError' ? 'O Google devolveu uma página em vez dos dados.' :
+      error.message || 'Falha ao carregar as contas.';
+    syncStatus(detail);
+  } finally {
+    busy=false;
+    if ($('#useInvite')) $('#useInvite').textContent='Usar link de acesso';
+  }
 }
 function parseInvite(value) {
   try {
@@ -270,15 +290,28 @@ $('#connection').onsubmit=event=>{
   const fields=new FormData(event.currentTarget);
   void connect({endpoint:fields.get('endpoint').trim(),key:fields.get('key').trim()});
 };
+function useInvite(value) {
+  const target=parseInvite(value);
+  if (!target) return syncStatus('O link veio incompleto. No PC, copie pelo botão Copiar link de acesso.');
+  void connect(target,true);
+}
+$('#useInvite')?.addEventListener('click',()=>{
+  const input=$('#inviteInput');
+  input.blur();
+  useInvite(input.value);
+});
+$('#inviteInput')?.addEventListener('keydown',event=>{
+  if (event.key!=='Enter') return;
+  event.preventDefault();
+  $('#useInvite').click();
+});
 $('#inviteForm')?.addEventListener('submit',event=>{
   event.preventDefault();
-  const target=parseInvite(new FormData(event.currentTarget).get('invite'));
-  if (!target) return syncStatus('Cole o link completo gerado em Copiar link de acesso.');
-  void connect(target,true);
+  useInvite(new FormData(event.currentTarget).get('invite'));
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=5',location.href);
+  const url=new URL('./?v=6',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -333,8 +366,8 @@ $('#pasteBackup')?.addEventListener('submit',async event=>{
 const invite=parseInvite(location.href);
 if (invite) {
   updateConfig();
-  const linkForm=$('#inviteForm');
-  if (linkForm) linkForm.elements.invite.value=location.href;
+  const input=$('#inviteInput') || $('#inviteForm')?.elements?.invite;
+  if (input) input.value=location.href;
   $('#config').showModal();
   void connect(invite,true);
 }
