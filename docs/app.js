@@ -99,6 +99,16 @@ function render() {
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
     const paidPercent = sum(debts) ? Math.round(100*paid/sum(debts)) : 0;
+    if (!data.rows.length && syncState !== 'Sincronizado') {
+      const status = connection
+        ? syncState==='Sem conexão' ? 'Não foi possível carregar os lançamentos.' : 'Buscando os lançamentos compartilhados…'
+        : 'Este acesso ainda não está conectado aos teus lançamentos.';
+      const action = connection ? '<button data-retry-sync class="primary">Tentar sincronizar</button>'
+        : '<button data-connect class="primary">Conectar com link de acesso</button>';
+      $('#view').innerHTML = '<section class="home-overview"><h2>'+status+'</h2><div class="empty-home-actions">'+action
+        +'<button class="home-link" data-open-page="dividas">Abrir dívidas</button></div></section>';
+      return;
+    }
     $('#view').innerHTML = '<section class="home-overview" aria-label="Resumo do mês"><h2>Falta pagar</h2><strong>'+money(sum(due))+'</strong>'
       +'<p class="home-count">'+due.length+' '+(due.length===1?'conta em aberto':'contas em aberto')+'</p>'
       +'<div class="quick-actions" aria-label="Atalhos">'
@@ -108,7 +118,6 @@ function render() {
       +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div>'
       +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
       +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
-      +(data.rows.length===0 && !connection ? '<section class="section panel empty connect-card"><p>Já usa o Em Dia em outro aparelho?</p><button data-connect class="primary">Conectar minhas contas</button></section>' : '')
       +'<section class="section home-due"><div class="section-head"><h2>Próximos vencimentos</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
       +alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section>'
       +'<div class="dashboard-grid">'
@@ -645,6 +654,7 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
@@ -761,7 +771,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=14',location.href);
+  const url=new URL('./?v=15',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -832,4 +842,15 @@ document.addEventListener('visibilitychange',()=>{if (!document.hidden) void ref
 setInterval(()=>{if (!document.hidden && !document.querySelector('dialog[open]')) void refresh();},30000);
 render();
 void refresh();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if ('serviceWorker' in navigator) {
+  const worker = navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>null);
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) return;
+    void worker.then(registration=>registration?.update()).catch(()=>{});
+  });
+}
+$('#reloadApp')?.addEventListener('click',()=>{
+  const url = new URL(location.href);
+  url.searchParams.set('recarregar',String(Date.now()));
+  location.replace(url.href);
+});

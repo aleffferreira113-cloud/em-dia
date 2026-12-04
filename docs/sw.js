@@ -1,12 +1,37 @@
-const cacheName='em-dia-assets-v14';
-const assets=['./','./?v=5','./?v=6','./?v=7','./?v=8','./?v=9','./?v=10','./?v=11','./?v=12','./?v=13','./?v=14','./index.html','./style.css?v=14','./app.js?v=14','./manifest.webmanifest?v=14','./icon.png?v=14','./icon-512.png'];
-self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('em-dia-assets-') && key!==cacheName).map(key=>caches.delete(key))))));
+const cacheName = 'em-dia-assets-v15';
+const appShell = './index.html';
+const assets = [
+  appShell,
+  './style.css?v=15',
+  './app.js?v=15',
+  './manifest.webmanifest?v=15',
+  './icon.png?v=15',
+  './icon.png',
+  './icon-512.png'
+];
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache =>
+    cache.addAll(assets.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))
+  ).then(()=>self.skipWaiting()));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys
+    .filter(key=>key.startsWith('em-dia-assets-') && key!==cacheName)
+    .map(key=>caches.delete(key))
+  )).then(()=>self.clients.claim()));
+});
 self.addEventListener('fetch',event=>{
-  const url=new URL(event.request.url);
-  if (event.request.method!=='GET' || url.origin!==location.origin || !assets.some(asset=>new URL(asset,self.registration.scope).href===url.href)) return;
-  event.respondWith(fetch(event.request).then(async response=>{
-    if (response.ok) {const cache=await caches.open(cacheName);await cache.put(event.request,response.clone());}
-    return response;
-  }).catch(()=>caches.match(event.request)));
+  const url = new URL(event.request.url);
+  const root = new URL(self.registration.scope);
+  const shell = new URL(appShell,root);
+  if (event.request.method!=='GET' || url.origin!==root.origin) return;
+  if (event.request.mode==='navigate' && [root.pathname,shell.pathname].includes(url.pathname)) {
+    event.respondWith(fetch(event.request,{cache:'reload'}).catch(()=>caches.open(cacheName).then(cache=>cache.match(shell.href))));
+    return;
+  }
+  if (!assets.some(asset=>new URL(asset,root).href===url.href)) return;
+  event.respondWith(caches.open(cacheName).then(async cache=>{
+    const cached = await cache.match(event.request);
+    return cached || fetch(event.request);
+  }));
 });

@@ -176,3 +176,5 @@ nav button[aria-current="page"] span { color: var(--accent); font-weight: 850; }
 .home-link { color: var(--accent); font-weight: 730; font-size: .85rem; }
 .home-due .alert { padding-inline: 16px; }
 @media (max-width: 380px) { .quick-actions { gap: 3px; } .quick-actions span { width: 40px; height: 40px; } }
+
+.empty-home-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
