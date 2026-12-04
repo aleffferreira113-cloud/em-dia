@@ -56,7 +56,7 @@ function render() {
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
     $('#view').innerHTML = '<section class="hero"><p>Falta pagar no mês</p><strong>'+money(sum(due))+'</strong><p class="sub">'+due.length+' contas em aberto · '+money(paid)+' pagos</p><div class="metrics"><div><span>Recebido</span><b class="positive">'+money(received)+'</b></div><div><span>Saldo previsto</span><b>'+money(sum(incomes)-sum(debts))+'</b></div></div></section>'
-      +(data.rows.length===0 ? '<section class="section panel empty">Abra as configurações para conectar a planilha ou importar suas contas.</section>' : '')
+      +(data.rows.length===0 ? '<section class="section panel empty">Abra as configurações para conectar o Apps Script ou importar suas contas.</section>' : '')
       +'<section class="section"><div class="section-head"><h2>Últimas parcelas</h2></div>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</section>'
       +'<section class="section"><div class="section-head"><h2>Falta só mais uma</h2></div>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</section>'
       +'<section class="section"><div class="section-head"><h2>Próximos vencimentos</h2></div>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section>';
@@ -94,7 +94,7 @@ async function api(target, payload) {
     body:JSON.stringify({...payload,key:target.key}),
     signal:AbortSignal.timeout(20000)
   });
-  if (!response.ok) throw new Error('A planilha não respondeu.');
+  if (!response.ok) throw new Error('O Apps Script não respondeu.');
   return await response.json();
 }
 async function save(rows) {
@@ -109,7 +109,7 @@ async function save(rows) {
         setData(result.data);
         throw new Error('O outro celular atualizou as contas. Revise e salve sua alteração de novo.');
       }
-      if (!result.ok) throw new Error(result.error || 'Não deu para salvar na planilha.');
+      if (!result.ok) throw new Error(result.error || 'Não deu para salvar no Apps Script.');
       setData(result.data);
     }
     message('');
@@ -130,7 +130,7 @@ async function refresh() {
     if (result.data.revision!==data.revision) setData(result.data);
     message('');
   } catch {
-    message('Sem conexão com a planilha. Exibindo a última cópia salva neste aparelho.');
+    message('Sem conexão com o Apps Script. Exibindo a última cópia salva neste aparelho.');
   } finally {
     busy = false;
   }
@@ -215,15 +215,15 @@ $('#connection').onsubmit=async event=>{
   try {
     let result=await api(target,{action:'read'});
     if (!result.ok) throw new Error(result.error);
-    if (!result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para a planilha vazia?')) {
+    if (!result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para o Apps Script vazio?')) {
       result=await api(target,{action:'save',revision:result.data.revision,rows:data.rows});
-      if (!result.ok) throw new Error(result.error || 'A planilha mudou. Tente novamente.');
+      if (!result.ok) throw new Error(result.error || 'O Apps Script mudou. Tente novamente.');
     } else if (data.rows.length && (!connection || target.endpoint!==connection.endpoint) &&
-      !confirm('Carregar a planilha neste aparelho? Se quiser preservar a cópia atual, cancele e baixe um backup antes.')) return syncStatus('Conexão cancelada.');
+      !confirm('Carregar o Apps Script neste aparelho? Se quiser preservar a cópia atual, cancele e baixe um backup antes.')) return syncStatus('Conexão cancelada.');
     setConnection(target);
     setData(result.data);
     updateConfig();
-    syncStatus('Planilha conectada.');
+    syncStatus('Apps Script conectado.');
     message('');
   } catch(error) {
     syncStatus('Falha ao conectar. '+error.message);

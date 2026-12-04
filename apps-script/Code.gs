@@ -6,9 +6,7 @@ function configurar() {
     let key = properties.getProperty('ACCESS_KEY');
     if (!key) {
       key = (Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'');
-      const book = SpreadsheetApp.create('Em Dia · Dados');
-      book.getSheets()[0].setName('Versões').appendRow(['Revisão','Dados']);
-      properties.setProperties({SHEET_ID:book.getId(),ACCESS_KEY:key});
+      properties.setProperty('ACCESS_KEY',key);
     }
     console.log('Chave de acesso: '+key);
   } finally {
@@ -34,31 +32,39 @@ function doPost(event) {
     }
     if (!['read','save'].includes(request.action)) return json_({ok:false,error:'Operação inválida.'});
     locked = lock.tryLock(8000);
-    if (!locked) return json_({ok:false,error:'A planilha está ocupada. Tente de novo.'});
-    const sheet = SpreadsheetApp.openById(properties.getProperty('SHEET_ID')).getSheetByName('Versões');
-    const line = sheet.getLastRow();
-    let data = {revision:0,rows:[]};
-    if (line>1) {
-      const [revision,...chunks] = sheet.getRange(line,1,1,sheet.getLastColumn()).getValues()[0];
-      data={revision,rows:JSON.parse(chunks.filter(Boolean).map(chunk=>chunk.slice(1)).join(''))};
-    }
+    if (!locked) return json_({ok:false,error:'O app está ocupado. Tente de novo.'});
+    const saved = properties.getProperties();
+    const revision = Number(saved.DATA_REVISION || 0);
+    const active = saved.DATA_SLOT || 'A';
+    const prefix = 'ROWS_' + active + '_';
+    const parts = Number(saved[prefix + 'COUNT'] || 0);
+    const rows = parts ? JSON.parse(Array.from({length:parts}, (_,i)=>saved[prefix+i]).join('')) : [];
+    let data = {revision,rows};
     if (request.action==='read') return json_({ok:true,data});
     if (request.revision!==data.revision) return json_({ok:false,conflict:true,data});
     if (!validRows_(request.rows)) return json_({ok:false,error:'Lançamentos inválidos.'});
     data={revision:data.revision+1,rows:request.rows};
-    const chars=Array.from(JSON.stringify(data.rows));
-    const values=[data.revision];
-    for (let index=0;index<chars.length;index+=12000) {
-      values.push('~'+chars.slice(index,index+12000).join(''));
+    const encoded = JSON.stringify(data.rows);
+    if (Utilities.newBlob(encoded).getBytes().length > 220000) {
+      return json_({ok:false,error:'Armazenamento cheio. Exporte os lançamentos antigos para liberar espaço.'});
     }
-    if (values.length>sheet.getMaxColumns()) {
-      sheet.insertColumnsAfter(sheet.getMaxColumns(),values.length-sheet.getMaxColumns());
+    const chars = Array.from(encoded);
+    const next = active === 'A' ? 'B' : 'A';
+    const nextPrefix = 'ROWS_' + next + '_';
+    const update = {};
+    let count = 0;
+    for (let index=0;index<chars.length;index+=2000) {
+      update[nextPrefix+count++] = chars.slice(index,index+2000).join('');
     }
-    sheet.getRange(line+1,1,1,values.length).setValues([values]);
-    SpreadsheetApp.flush();
+    update[nextPrefix+'COUNT'] = String(count);
+    for (const name of Object.keys(saved)) {
+      if (name.startsWith(nextPrefix) && !(name in update)) properties.deleteProperty(name);
+    }
+    properties.setProperties(update);
+    properties.setProperties({DATA_REVISION:String(data.revision),DATA_SLOT:next});
     return json_({ok:true,data});
   } catch(error) {
-    return json_({ok:false,error:'Não deu para acessar os dados da planilha.'});
+    return json_({ok:false,error:'Não deu para acessar os dados do app.'});
   } finally {
     if (locked) lock.releaseLock();
   }
