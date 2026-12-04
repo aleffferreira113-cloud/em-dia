@@ -94,3 +94,11 @@ summary { color: var(--accent); cursor: pointer; }
   .dashboard-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 16px; }
   .dashboard-grid .section:last-child { grid-column: 1 / -1; }
 }
+
+nav { grid-template-columns: repeat(4,minmax(0,1fr)); }
+nav button { font-size: clamp(.67rem, 3vw, .78rem); }
+.bank-month { display: block; margin: 12px 0 16px; }
+.bank-month .icon { display: none; }
+.bank-month h1 { text-align: left; text-transform: none; }
+.bank-total { grid-template-columns: minmax(0,1fr); }
+#bankError:not(:empty) { color: #9b3041; margin-top: 8px; font-size: .88rem; }

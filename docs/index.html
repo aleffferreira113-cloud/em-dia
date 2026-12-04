@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#122b25"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest?v=6"><link rel="apple-touch-icon" href="icon.png?v=6">
-<link rel="stylesheet" href="style.css?v=6"><title>Em Dia</title>
-<script src="app.js?v=6" defer></script>
+<link rel="manifest" href="manifest.webmanifest?v=7"><link rel="apple-touch-icon" href="icon.png?v=7">
+<link rel="stylesheet" href="style.css?v=7"><title>Em Dia</title>
+<script src="app.js?v=7" defer></script>
 </head>
 <body>
 <div class="app">
@@ -18,6 +18,7 @@
 <button data-page="inicio"><span>⌂</span>Início</button>
 <button data-page="dividas"><span>≡</span>Dívidas</button>
 <button data-page="ganhos"><span>↙</span>Recebimentos</button>
+<button data-page="bancos"><span>▤</span>Bancos</button>
 </nav>
 </div>
 <dialog id="editor"><form id="entry">
@@ -27,6 +28,13 @@
 <div class="fields" id="installments"><label>Parcela atual <input name="current" type="number" min="1" max="120" value="1" required></label><label>Total de parcelas <input name="total" type="number" min="1" max="120" value="1" required></label></div>
 <label class="check"><input name="paid" type="checkbox"><span id="paidLabel"></span></label>
 <div class="actions"><button type="button" id="remove" class="danger">Excluir lançamento</button><button class="primary">Salvar</button></div>
+</form></dialog>
+<dialog id="bankEditor"><form id="bankForm">
+<div class="dialog-head"><h2>Saldo bancário</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
+<label>Banco ou conta <input name="bankName" required maxlength="60" placeholder="Ex.: Nubank"></label>
+<label>Saldo atual em reais <input name="bankAmount" type="text" inputmode="text" required placeholder="Ex.: 750,00"></label>
+<p id="bankError" role="status"></p>
+<div class="actions"><button type="button" id="removeBank" class="danger" hidden>Excluir conta</button><button class="primary">Salvar saldo</button></div>
 </form></dialog>
 <dialog id="config"><div class="dialog-head"><h2>Compartilhamento</h2><button class="icon close" aria-label="Fechar">×</button></div>
 <div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link copiado no outro aparelho" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>

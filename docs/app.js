@@ -2,9 +2,12 @@
 const $ = selector => document.querySelector(selector);
 const storage = 'em-dia-v1';
 const backup = 'em-dia-connection-v1';
+const bankStorage = 'em-dia-bank-balances-v1';
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
+let banks = read(bankStorage, []);
+let bankId = null;
 let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).format(new Date());
 let period = '05';
 let page = '';
@@ -42,11 +45,16 @@ function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
 function render() {
-  page = ['dividas','ganhos'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+  page = ['dividas','ganhos','bancos'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
+  $('.month').classList.toggle('bank-month', page === 'bancos');
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
+  if (page === 'bancos') {
+    renderBanks();
+    return;
+  }
   const rows = rowsOfMonth();
   const debts = rows.filter(row=>row.type==='debt');
   const incomes = rows.filter(row=>row.type==='income');
@@ -76,6 +84,54 @@ function render() {
   }
   $('#view').innerHTML = '<section><div class="section-head"><h2>Recebimentos</h2><button data-add="income" class="primary">+ Novo ganho</button></div><p class="summary">Recebido '+money(sum(incomes.filter(row=>row.paid)))+' · Previsto '+money(sum(incomes))+'</p>'+list(incomes)+'</section>';
 }
+function renderBanks() {
+  $('#month').textContent = 'Saldos bancários';
+  const updated = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  const accounts = banks.map(bank =>
+    '<div class="row"><button class="row-text" data-bank-id="'+bank.id+'"><span>'+escape(bank.name)+'</span><small>Atualizado em '+updated.format(new Date(bank.updatedAt))+'</small></button><b>'+money(bank.amount)+'</b></div>'
+  ).join('') || empty('Nenhuma conta cadastrada.');
+  const total = banks.reduce((value, bank) => value + bank.amount, 0);
+  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
+    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, guardados neste aparelho.</p></section>';
+}
+function openBankEditor(id) {
+  const bank = banks.find(item => item.id === id);
+  bankId = bank?.id ?? null;
+  const form = $('#bankForm');
+  form.elements.bankName.value = bank?.name ?? '';
+  form.elements.bankAmount.value = bank ? (bank.amount/100).toFixed(2).replace('.',',') : '';
+  $('#removeBank').hidden = !bank;
+  $('#bankError').textContent = '';
+  $('#bankEditor').showModal();
+}
+function saveBanks(next) {
+  try {
+    localStorage.setItem(bankStorage, JSON.stringify(next));
+  } catch {
+    $('#bankError').textContent = 'Não consegui salvar neste aparelho. Tente novamente.';
+    return;
+  }
+  banks = next;
+  $('#bankEditor').close();
+  render();
+}
+$('#bankForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const name = form.elements.bankName.value.trim();
+  const value = form.elements.bankAmount.value.trim();
+  const formatted = /^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value);
+  const amount = Math.round(Number(value.replace(/\./g,'').replace(',','.')) * 100);
+  if (!name || !formatted || !Number.isSafeInteger(amount) || Math.abs(amount) > 100000000000) {
+    $('#bankError').textContent = 'Informe o banco e um saldo válido, como 750,00 ou -50,00.';
+    return;
+  }
+  const entry = {id:bankId ?? uniqueId(),name,amount,updatedAt:new Date().toISOString()};
+  saveBanks(bankId ? banks.map(bank => bank.id === bankId ? entry : bank) : [...banks,entry]);
+});
+$('#removeBank')?.addEventListener('click', () => {
+  if (bankId && confirm('Excluir o saldo desta conta?')) saveBanks(banks.filter(bank => bank.id !== bankId));
+});
 function setData(next) {
   localStorage.setItem(storage,JSON.stringify(next));
   data = next;
@@ -209,7 +265,11 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
-  const {add,edit:editId,toggle,period:nextPeriod}=button.dataset;
+  const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId}=button.dataset;
+  if (accountId || button.hasAttribute('data-bank-add')) {
+    openBankEditor(accountId);
+    return;
+  }
   if (button.hasAttribute('data-connect')) $('#settings').click();
   if (add) openEditor(null,add);
   if (editId) {
@@ -311,7 +371,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=6',location.href);
+  const url=new URL('./?v=7',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
