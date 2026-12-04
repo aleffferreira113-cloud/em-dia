@@ -226,3 +226,13 @@ header { border-color: #ffffff8f; }
 @media (prefers-reduced-transparency: reduce) {
   body, .home-overview, .hero, .credit-card, dialog, nav, .panel { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+.redemption-summary { margin-top: 16px; padding: 15px 17px; border-radius: 18px; border: 1px solid #ffffffd9; background: #ffffffa6; }
+.redemption-summary h2 { font-size: 1.02rem; }
+.redemption-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0 9px; }
+.redemption-total span { color: var(--muted); font-size: .84rem; }
+.redemption-total strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.redemption-list { margin: 0; }
+.redemption-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.redemption-list dt { min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+.redemption-list dd { margin: 0; white-space: nowrap; font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }

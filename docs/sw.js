@@ -1,14 +1,14 @@
-const cacheName = 'em-dia-assets-v24';
+const cacheName = 'em-dia-assets-v25';
 const appShell = './index.html';
 const assets = [
   appShell,
-  './style.css?v=24',
-  './app.js?v=24',
-  './manifest.webmanifest?v=24',
-  './icon.png?v=24',
+  './style.css?v=25',
+  './app.js?v=25',
+  './manifest.webmanifest?v=25',
+  './icon.png?v=25',
   './icon.png',
   './icon-512.png',
-  './icon-512.png?v=24'
+  './icon-512.png?v=25'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
