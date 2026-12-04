@@ -3,7 +3,16 @@ const $ = selector => document.querySelector(selector);
 const storage = 'em-dia-v1';
 const backup = 'em-dia-connection-v1';
 const bankStorage = 'em-dia-bank-balances-v1';
+const limitStorage = 'em-dia-card-limits-v1';
+const cards = [
+  {id:'nubank',name:'Nubank',day:'23'},
+  {id:'banrisul',name:'Banrisul',day:'23'},
+  {id:'itau',name:'Itaú',day:'20'}
+];
+const cardFor = id => cards.find(card => card.id === id);
+let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
+let limits = read(limitStorage, {});
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
 let banks = read(bankStorage, []);
@@ -16,6 +25,12 @@ let busy = false;
 let syncState = connection ? 'Conectando…' : 'Neste aparelho';
 const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
 const dateLabel = date => date.slice(8,10)+'/'+date.slice(5,7);
+function debtPeriod(date) {
+  const day = date.slice(-2);
+  if (Number(day) <= 5) return '05';
+  if (day === '20' || day === '23') return day;
+  return 'other';
+}
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
 const sum = rows => rows.reduce((total,row) => total+row.amount,0);
 const escape = text => String(text).replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -38,19 +53,24 @@ function list(rows) {
     const action = row.paid ? 'Desfazer baixa' : row.type==='income' ? 'Marcar recebido' : 'Marcar pago';
     const status = row.paid ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
     const part = row.total>1 ? ' · Parcela '+row.current+'/'+row.total : '';
-    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
+    const card = cardFor(row.cardId);
+    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+(card?' · '+card.name:'')+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
   }).join('') || empty('Nenhum lançamento aqui.'))+'</div>';
 }
 function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
 function render() {
-  page = ['dividas','ganhos','bancos'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+  page = ['dividas','ganhos','bancos','cartoes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
   $('.month').classList.toggle('bank-month', page === 'bancos');
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
+  if (page === 'cartoes') {
+    renderCards();
+    return;
+  }
   if (page === 'bancos') {
     renderBanks();
     return;
@@ -78,12 +98,108 @@ function render() {
     return;
   }
   if (page==='dividas') {
-    const selected = debts.filter(row=>period==='05' ? Number(row.date.slice(-2))<=5 : period==='20' ? row.date.endsWith('-20') : Number(row.date.slice(-2))>5&&!row.date.endsWith('-20'));
-    $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><button data-add="debt" class="primary">+ Nova dívida</button></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
+    const selected = debts.filter(row=>debtPeriod(row.date)===period);
+    $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><button data-add="debt" class="primary">+ Nova dívida</button></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
     return;
   }
   $('#view').innerHTML = '<section><div class="section-head"><h2>Recebimentos</h2><button data-add="income" class="primary">+ Novo ganho</button></div><p class="summary">Recebido '+money(sum(incomes.filter(row=>row.paid)))+' · Previsto '+money(sum(incomes))+'</p>'+list(incomes)+'</section>';
 }
+function renderCards() {
+  const content = cards.map(card => {
+    const open = data.rows.filter(row => row.cardId === card.id && !row.paid);
+    const used = sum(open);
+    const invoice = sum(open.filter(row => row.date.startsWith(month+'-')));
+    const limit = limits[card.id];
+    const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
+    const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
+    return '<article class="panel credit-card"><div class="section-head"><div><h2>'+card.name+'</h2><small>Vencimento dia '+card.day+'</small></div>'
+      +'<button data-card-limit="'+card.id+'" class="card-secondary">Editar limite</button></div>'
+      +'<dl class="credit-metrics"><div><dt>Limite total</dt><dd>'+amount+'</dd></div><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
+      +'<div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Fatura em aberto no mês</dt><dd>'+money(invoice)+'</dd></div></dl>'
+      +'<button class="primary" data-card-purchase="'+card.id+'">+ Lançar compra</button></article>';
+  });
+  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2></div><div class="credit-grid">'+content.join('')+'</div>'
+    +'<p class="note">Os limites ficam neste aparelho. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
+}
+function parseCardAmount(value) {
+  const input = value.trim();
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(input)) return NaN;
+  const amount = Math.round(Number(input.replace(/\./g,'').replace(',','.'))*100);
+  return Number.isSafeInteger(amount) && amount <= 100000000000 ? amount : NaN;
+}
+function openCardLimit(card) {
+  cardId = card.id;
+  const value = limits[card.id];
+  $('#limitTitle').textContent = 'Limite · '+card.name;
+  $('#cardLimitForm').elements.limit.value = Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
+  $('#limitError').textContent = '';
+  $('#cardLimitEditor').showModal();
+}
+function openPurchase(card) {
+  cardId = card.id;
+  const form = $('#purchaseForm');
+  form.reset();
+  $('#purchaseTitle').textContent = 'Nova compra · '+card.name;
+  const date = today();
+  const due = date.slice(0,7)+'-'+card.day;
+  form.elements.firstMonth.value = (due < date ? shifted(due,1) : due).slice(0,7);
+  $('#purchaseDue').textContent = 'Vence dia '+card.day+'. Escolha o mês da primeira fatura.';
+  $('#purchaseError').textContent = '';
+  $('#purchaseEditor').showModal();
+}
+$('#cardLimitForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const amount = parseCardAmount(event.currentTarget.elements.limit.value);
+  if (!Number.isFinite(amount) || !cardFor(cardId)) {
+    $('#limitError').textContent = 'Informe um limite válido, como 790,00.';
+    return;
+  }
+  const next = {...limits,[cardId]:amount};
+  try {
+    localStorage.setItem(limitStorage,JSON.stringify(next));
+  } catch {
+    $('#limitError').textContent = 'Não consegui salvar neste aparelho.';
+    return;
+  }
+  limits = next;
+  $('#cardLimitEditor').close();
+  render();
+});
+$('#purchaseForm')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const name = fields.description.value.trim();
+  const amount = parseCardAmount(fields.totalAmount.value);
+  const total = Number(fields.parts.value);
+  const first = fields.firstMonth.value;
+  const card = cardFor(cardId);
+  if (!card || !name || !Number.isInteger(total) || total < 1 || total > 120 ||
+      !Number.isFinite(amount) || amount < total || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first)) {
+    $('#purchaseError').textContent = 'Confira descrição, valor, parcelas e mês da primeira fatura.';
+    return;
+  }
+  const base = Math.floor(amount/total);
+  const remainder = amount%total;
+  const rows = Array.from({length:total},(_,i)=>({
+    id:uniqueId(),type:'debt',name,amount:base+(i<remainder?1:0),
+    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id
+  }));
+  const button = $('#savePurchase');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (!await save([...data.rows,...rows])) {
+      $('#purchaseError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente novamente.';
+      return;
+    }
+    month = first;
+    period = card.day;
+    $('#purchaseEditor').close();
+    location.hash = 'dividas';
+    render();
+    message(total === 1 ? 'Compra lançada nas dívidas.' : total+' parcelas lançadas nas dívidas.');
+  } finally {button.disabled = false;}
+});
 function renderBanks() {
   $('#month').textContent = 'Saldos bancários';
   const updated = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
@@ -242,12 +358,12 @@ $('#entry').addEventListener('submit',async event=>{
     alert('Confira a descrição, o valor e o número das parcelas.');
     return;
   }
-  const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid')};
+  const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid'),...(cardFor(edit?.cardId) ? {cardId:edit.cardId} : {})};
   const offsetCount = edit ? 1 : total-current+1;
   const additions = Array.from({length:offsetCount},(_,offset)=>({...row,id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
   if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions])) {
     month = row.date.slice(0,7);
-    if (row.type==='debt') period = Number(row.date.slice(-2))<=5?'05':row.date.endsWith('-20')?'20':'other';
+    if (row.type==='debt') period = debtPeriod(row.date);
     $('#editor').close();
     render();
   }
@@ -265,7 +381,9 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
-  const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId}=button.dataset;
+  const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId,cardLimit,cardPurchase}=button.dataset;
+  if (cardLimit) { openCardLimit(cardFor(cardLimit)); return; }
+  if (cardPurchase) { openPurchase(cardFor(cardPurchase)); return; }
   if (accountId || button.hasAttribute('data-bank-add')) {
     openBankEditor(accountId);
     return;
@@ -371,7 +489,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=7',location.href);
+  const url=new URL('./?v=8',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}

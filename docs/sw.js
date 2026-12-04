@@ -1,5 +1,5 @@
-const cacheName='em-dia-assets-v7';
-const assets=['./','./?v=5','./?v=6','./?v=7','./index.html','./style.css?v=7','./app.js?v=7','./manifest.webmanifest?v=7','./icon.png?v=7','./icon-512.png'];
+const cacheName='em-dia-assets-v8';
+const assets=['./','./?v=5','./?v=6','./?v=7','./?v=8','./index.html','./style.css?v=8','./app.js?v=8','./manifest.webmanifest?v=8','./icon.png?v=8','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('em-dia-assets-') && key!==cacheName).map(key=>caches.delete(key))))));
 self.addEventListener('fetch',event=>{

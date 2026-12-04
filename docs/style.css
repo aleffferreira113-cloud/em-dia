@@ -102,3 +102,16 @@ nav button { font-size: clamp(.67rem, 3vw, .78rem); }
 .bank-month h1 { text-align: left; text-transform: none; }
 .bank-total { grid-template-columns: minmax(0,1fr); }
 #bankError:not(:empty) { color: #9b3041; margin-top: 8px; font-size: .88rem; }
+
+nav { grid-template-columns: repeat(5,minmax(0,1fr)); }
+nav button { font-size: clamp(.59rem, 2.55vw, .75rem); }
+.credit-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); }
+.credit-card { padding: 15px; }
+.credit-card .primary { width: 100%; }
+.credit-metrics { display: grid; gap: 12px 8px; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 12px 0; }
+.credit-metrics dt { color: var(--muted); font-size: .77rem; }
+.credit-metrics dd { margin: 3px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.card-secondary { border-radius: 10px; background: #eaf2e8; padding: 0 9px; font-size: .82rem; }
+.form-error:not(:empty) { color: #9b3041; margin-top: 8px; font-size: .88rem; }
+.primary:disabled { opacity: .65; cursor: wait; }
+.tabs button { padding-inline: 3px; }
