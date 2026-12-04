@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15192c"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css"><title>Em Dia</title>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="app">
+<header><a class="brand" href="#inicio"><span class="logo">✓</span> Em Dia</a><button id="settings" class="icon" aria-label="Compartilhamento e backup">⚙</button></header>
+<main>
+<div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1 id="month"></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
+<div id="notice" role="status"></div><div id="view"></div>
+</main>
+<nav aria-label="Menu principal">
+<button data-page="inicio"><span>⌂</span>Início</button>
+<button data-page="dividas"><span>≡</span>Dívidas</button>
+<button data-page="ganhos"><span>↙</span>Recebimentos</button>
+</nav>
+</div>
+<dialog id="editor"><form id="entry">
+<div class="dialog-head"><h2 id="editorTitle"></h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
+<label>Descrição <input name="name" required maxlength="120"></label>
+<div class="fields"><label>Valor em reais <input name="amount" inputmode="decimal" placeholder="0,00" required></label><label>Data <input name="date" type="date" required></label></div>
+<div class="fields" id="installments"><label>Parcela atual <input name="current" type="number" min="1" max="120" value="1" required></label><label>Total de parcelas <input name="total" type="number" min="1" max="120" value="1" required></label></div>
+<label class="check"><input name="paid" type="checkbox"><span id="paidLabel"></span></label>
+<div class="actions"><button type="button" id="remove" class="danger">Excluir lançamento</button><button class="primary">Salvar</button></div>
+</form></dialog>
+<dialog id="config"><div class="dialog-head"><h2>Compartilhamento</h2><button class="icon close" aria-label="Fechar">×</button></div>
+<p>Conecte o app à mesma planilha nos dois celulares.</p>
+<form id="connection"><label>URL do Google Apps Script <input name="endpoint" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label>Chave de acesso <input name="key" type="password" autocomplete="off" required></label><div class="actions"><button class="primary">Conectar</button></div></form>
+<div id="connectionStatus" role="status"></div>
+<div class="tools"><button id="shareLink">Copiar link de acesso</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
+</dialog>
+</body></html>
