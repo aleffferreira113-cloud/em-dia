@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101e39"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest?v=15"><link rel="apple-touch-icon" href="icon.png?v=15">
-<link rel="stylesheet" href="style.css?v=15"><title>Em Dia</title>
-<script src="app.js?v=15" defer></script>
+<link rel="manifest" href="manifest.webmanifest?v=16"><link rel="apple-touch-icon" href="icon.png?v=16">
+<link rel="stylesheet" href="style.css?v=16"><title>Em Dia</title>
+<script src="app.js?v=16" defer></script>
 </head>
 <body>
 <div class="app">
@@ -86,11 +86,11 @@
 <p class="note">Estimativa bruta com CDI constante, sem impostos, taxas ou novos aportes.</p>
 </form></dialog>
 <dialog id="config"><div class="dialog-head"><h2>Compartilhamento</h2><button class="icon close" aria-label="Fechar">×</button></div>
-<div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link copiado no outro aparelho" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>
+<div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link compartilhado ou pessoal" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>
 <div id="connectionStatus" role="status"></div>
 <details class="connection-details"><summary>Configurar com URL e chave</summary>
 <form id="connection"><label>URL do Google Apps Script <input name="endpoint" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label>Chave de acesso <input name="key" type="password" autocomplete="off" required></label><div class="actions"><button class="primary">Conectar</button></div></form></details>
-<div class="tools"><button id="shareLink">Copiar link de acesso</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><button id="reloadApp" type="button">Atualizar app</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
+<div class="tools"><button id="shareLink">Copiar link compartilhado</button><button id="privateLink" type="button" hidden>Copiar link pessoal</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><button id="reloadApp" type="button">Atualizar app</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
 <details class="paste-backup"><summary>Colar backup</summary><form id="pasteBackup"><label>Conteúdo JSON<textarea name="backup" rows="3" required></textarea></label><button class="primary">Importar backup</button></form></details>
 </dialog>
 </body></html>

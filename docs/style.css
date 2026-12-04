@@ -178,3 +178,11 @@ nav button[aria-current="page"] span { color: var(--accent); font-weight: 850; }
 @media (max-width: 380px) { .quick-actions { gap: 3px; } .quick-actions span { width: 40px; height: 40px; } }
 
 .empty-home-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
+
+:root { --bank-orange: #b84413; --bank-orange-soft: #fff0e7; }
+.logo { background: var(--bank-orange); border-radius: 12px; }
+.home-overview { background: #fff; border-top: 3px solid var(--bank-orange); }
+.quick-actions span { background: var(--bank-orange-soft); color: var(--bank-orange); border-radius: 15px; }
+.home-count, .home-link { color: var(--ink); }
+.home-link { text-decoration: underline; text-underline-offset: .2em; }
+#privateLink { background: var(--bank-orange-soft); color: var(--bank-orange); font-weight: 720; }
