@@ -115,3 +115,10 @@ nav button { font-size: clamp(.59rem, 2.55vw, .75rem); }
 .form-error:not(:empty) { color: #9b3041; margin-top: 8px; font-size: .88rem; }
 .primary:disabled { opacity: .65; cursor: wait; }
 .tabs button { padding-inline: 3px; }
+
+nav { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 2px; }
+nav button { font-size: clamp(.56rem, 2.4vw, .74rem); }
+.investment-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.investment-row { padding-block: 12px; }
+.investment-row small { display: block; margin-top: 3px; }
+#investmentImportStatus:not(:empty) { color: var(--muted); margin: 8px 0; font-size: .88rem; }

@@ -3,6 +3,7 @@ const $ = selector => document.querySelector(selector);
 const storage = 'em-dia-v1';
 const backup = 'em-dia-connection-v1';
 const bankStorage = 'em-dia-bank-balances-v1';
+const investmentsStorage = 'em-dia-investments-v1';
 const limitStorage = 'em-dia-card-limits-v1';
 const cards = [
   {id:'nubank',name:'Nubank',day:'23'},
@@ -13,6 +14,8 @@ const cardFor = id => cards.find(card => card.id === id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
 let limits = read(limitStorage, {});
+let investments = read(investmentsStorage, []);
+let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
 let banks = read(bankStorage, []);
@@ -61,12 +64,16 @@ function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
 function render() {
-  page = ['dividas','ganhos','bancos','cartoes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+  page = ['dividas','ganhos','bancos','cartoes','investimentos'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
-  $('.month').classList.toggle('bank-month', page === 'bancos');
+  $('.month').classList.toggle('bank-month', ['bancos','investimentos'].includes(page));
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
+  if (page === 'investimentos') {
+    renderInvestments();
+    return;
+  }
   if (page === 'cartoes') {
     renderCards();
     return;
@@ -104,6 +111,106 @@ function render() {
   }
   $('#view').innerHTML = '<section><div class="section-head"><h2>Recebimentos</h2><button data-add="income" class="primary">+ Novo ganho</button></div><p class="summary">Recebido '+money(sum(incomes.filter(row=>row.paid)))+' · Previsto '+money(sum(incomes))+'</p>'+list(incomes)+'</section>';
 }
+function renderInvestments() {
+  $('#month').textContent = 'Meus investimentos';
+  const total = investments.reduce((sum, item) => sum+item.balance,0);
+  const groups = investments.reduce((map,item)=>{
+    if (!map.has(item.bank)) map.set(item.bank,[]);
+    map.get(item.bank).push(item);
+    return map;
+  },new Map());
+  const summary = [...groups].map(([bank,items])=>{
+    const ordered = items.map(item=>'<div class="row investment-row"><button class="row-text" data-investment="'+item.id+'"><span>'+escape(item.product)+'</span>'
+      +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'
+      +(item.yield !== null ? '<small>'+money(item.yield)+' de rendimento'+(item.yieldType?' '+item.yieldType:'')+'</small>' : '')
+      +(item.redeemable !== null ? '<small>'+money(item.redeemable)+' disponíveis para resgate</small>' : '')
+      +'</button><b>'+money(item.balance)+'</b></div>').join('');
+    return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
+  }).join('');
+  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
+    +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button><label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
+    +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')
+    +'<p class="note">Valores manuais, guardados neste aparelho. O saldo inclui valores que servem de garantia.</p>';
+  $('#investmentImport').onchange = importInvestments;
+}
+function storeInvestments(next) {
+  localStorage.setItem(investmentsStorage,JSON.stringify(next));
+  investments = next;
+  render();
+}
+function openInvestment(id) {
+  const item = investments.find(investment=>investment.id===id);
+  investmentId = item?.id ?? null;
+  const form = $('#investmentForm');
+  form.reset();
+  const decimal = value => value == null ? '' : (value/100).toFixed(2).replace('.',',');
+  form.elements.bank.value = item?.bank ?? '';
+  form.elements.product.value = item?.product ?? '';
+  form.elements.balance.value = decimal(item?.balance);
+  form.elements.cdi.value = item ? String(item.cdi).replace('.',',') : '100';
+  form.elements.yield.value = decimal(item?.yield);
+  form.elements.redeemable.value = decimal(item?.redeemable);
+  form.elements.guarantee.checked = item?.guarantee ?? false;
+  $('#removeInvestment').hidden = !item;
+  $('#investmentError').textContent = '';
+  $('#investmentEditor').showModal();
+}
+function validInvestment(item) {
+  const text = (value,length) => typeof value==='string' && value.trim() && value.length<=length;
+  const cents = value => Number.isSafeInteger(value) && value>=0 && value<=100000000000;
+  return item && typeof item.id==='string' && /^[\w-]{1,100}$/.test(item.id)
+    && text(item.bank,45) && text(item.product,65)
+    && cents(item.balance) && Number.isFinite(item.cdi) && item.cdi>0 && item.cdi<=1000
+    && (item.yield===null || cents(item.yield))
+    && (item.redeemable===null || cents(item.redeemable) && item.redeemable<=item.balance)
+    && [null,'bruto','líquido'].includes(item.yieldType) && typeof item.guarantee==='boolean';
+}
+async function importInvestments(event) {
+  try {
+    const file = event.currentTarget.files[0];
+    if (!file) return;
+    if (file.size>1000000) throw Error('Arquivo grande demais.');
+    const incoming = JSON.parse(await file.text()).investments;
+    if (!Array.isArray(incoming) || !incoming.length || !incoming.every(validInvestment)) throw Error('Arquivo de investimentos inválido.');
+    const existing = new Map(investments.map(item=>[item.id,item]));
+    let added = 0;
+    for (const item of incoming) {
+      if (existing.has(item.id)) continue;
+      existing.set(item.id,item);
+      added+=1;
+    }
+    storeInvestments([...existing.values()]);
+    $('#investmentImportStatus').textContent = added ? added+' investimento(s) importado(s).' : 'Esses investimentos já estão cadastrados.';
+  } catch (error) {
+    $('#investmentImportStatus').textContent = error.message || 'Não consegui importar.';
+  } finally {event.target.value='';}
+}
+$('#investmentForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const optional = field => field.value.trim() ? parseCardAmount(field.value) : null;
+  const current = investments.find(item=>item.id===investmentId);
+  const item = {
+    id:investmentId ?? uniqueId(), bank:fields.bank.value.trim(),product:fields.product.value.trim(),
+    balance:parseCardAmount(fields.balance.value),cdi:Number(fields.cdi.value.trim().replace(',','.')),
+    yield:optional(fields.yield),yieldType:current?.yieldType ?? null,redeemable:optional(fields.redeemable),guarantee:fields.guarantee.checked
+  };
+  if (!validInvestment(item)) {
+    $('#investmentError').textContent = 'Confira os campos. O valor para resgate deve caber no saldo informado.';
+    return;
+  }
+  try {
+    storeInvestments(investmentId ? investments.map(existing=>existing.id===investmentId?item:existing) : [...investments,item]);
+    $('#investmentEditor').close();
+  } catch {$('#investmentError').textContent = 'Não consegui salvar neste aparelho.';}
+});
+$('#removeInvestment')?.addEventListener('click',()=>{
+  if (!investmentId || !confirm('Excluir este investimento?')) return;
+  try {
+    storeInvestments(investments.filter(item=>item.id!==investmentId));
+    $('#investmentEditor').close();
+  } catch {$('#investmentError').textContent = 'Não consegui salvar neste aparelho.';}
+});
 function renderCards() {
   const content = cards.map(card => {
     const open = data.rows.filter(row => row.cardId === card.id && !row.paid);
@@ -381,6 +488,10 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
+    openInvestment(button.dataset.investment);
+    return;
+  }
   const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId,cardLimit,cardPurchase}=button.dataset;
   if (cardLimit) { openCardLimit(cardFor(cardLimit)); return; }
   if (cardPurchase) { openPurchase(cardFor(cardPurchase)); return; }
@@ -489,7 +600,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=8',location.href);
+  const url=new URL('./?v=9',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
