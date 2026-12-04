@@ -118,7 +118,7 @@ nav button { font-size: clamp(.56rem, 2.4vw, .74rem); }
 .investment-row small { display: block; margin-top: 3px; }
 #investmentImportStatus:not(:empty) { color: var(--muted); margin: 8px 0; font-size: .88rem; }
 
-#cdiForm select, #bankTransferForm select { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: 5px; padding: 8px; font: inherit; font-size: 16px; border: 1px solid #ccd5e7; border-radius: 10px; background: white; color: var(--ink); }
+#cdiForm select, #bankTransferForm select, #incomeDetails select { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: 5px; padding: 8px; font: inherit; font-size: 16px; border: 1px solid #ccd5e7; border-radius: 10px; background: white; color: var(--ink); }
 #cdiResult:not(:empty) { margin-top: 10px; padding: 10px; border-radius: 10px; background: #edf0f9; }
 
 .app { max-width: 1120px; }

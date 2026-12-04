@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101e39"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest?v=18"><link rel="apple-touch-icon" href="icon.png?v=18">
-<link rel="stylesheet" href="style.css?v=18"><title>Em Dia</title>
-<script src="app.js?v=18" defer></script>
+<link rel="manifest" href="manifest.webmanifest?v=19"><link rel="apple-touch-icon" href="icon.png?v=19">
+<link rel="stylesheet" href="style.css?v=19"><title>Em Dia</title>
+<script src="app.js?v=19" defer></script>
 </head>
 <body>
 <div class="app">
@@ -27,6 +27,10 @@
 <div class="dialog-head"><h2 id="editorTitle"></h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
 <label>Descrição <input name="name" required maxlength="120"></label>
 <div class="fields"><label>Valor em reais <input name="amount" inputmode="decimal" placeholder="0,00" required></label><label>Data <input name="date" type="date" required></label></div>
+<div id="incomeDetails" hidden>
+<div class="fields"><label>Tipo de entrada <select name="incomeType"></select></label><label>Conta de destino <select name="destinationAccount"></select></label></div>
+<p class="note" id="incomeBankHint" hidden>Cadastre uma conta em Bancos para selecioná-la aqui.</p>
+</div>
 <div class="fields" id="installments"><label>Parcela atual <input name="current" type="number" min="1" max="120" value="1" required></label><label>Total de parcelas <input name="total" type="number" min="1" max="120" value="1" required></label></div>
 <label class="check"><input name="paid" type="checkbox"><span id="paidLabel"></span></label>
 <div class="actions"><button type="button" id="remove" class="danger">Excluir lançamento</button><button class="primary">Salvar</button></div>

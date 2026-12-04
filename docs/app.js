@@ -7,6 +7,15 @@ const defaultCards = [
   {id:'banrisul',name:'Banrisul',day:'23'},
   {id:'itau',name:'Itaú',day:'20'}
 ];
+const incomeTypes = {
+  salary:'Salário',
+  advance:'Adiantamento',
+  thirteenth:'13º salário',
+  bonus:'Bônus ou comissão',
+  reimbursement:'Reembolso',
+  freelance:'Trabalho extra',
+  other:'Outros'
+};
 const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
@@ -86,8 +95,12 @@ function list(rows) {
     const action = row.paid ? 'Desfazer baixa' : row.type==='income' ? 'Marcar recebido' : 'Marcar pago';
     const status = row.paid ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
     const part = row.total>1 ? ' · Parcela '+row.current+'/'+row.total : '';
-    const cardName = cardFor(row.cardId)?.name ?? row.cardName;
-    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+(cardName?' · '+escape(cardName):'')+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
+    const tags = row.type==='income' ? [
+      Object.hasOwn(incomeTypes,row.incomeType) ? incomeTypes[row.incomeType] : '',
+      banks.find(bank=>bank.id===row.destinationAccount)?.name ?? row.destinationName
+    ] : [cardFor(row.cardId)?.name ?? row.cardName];
+    const details = tags.filter(Boolean).map(value=>' · '+escape(value)).join('');
+    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+details+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
   }).join('') || empty('Nenhum lançamento aqui.'))+'</div>';
 }
 function alerts(rows, message) {
@@ -620,6 +633,19 @@ async function refresh() {
     busy = false;
   }
 }
+function setIncomeFields(form,row) {
+  form.elements.incomeType.innerHTML = '<option value="">Sem classificação</option>'
+    +Object.entries(incomeTypes).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('');
+  form.elements.incomeType.value = Object.hasOwn(incomeTypes,row?.incomeType) ? row.incomeType : '';
+
+  const accounts = banks.map(bank=>'<option value="'+escape(bank.id)+'">'+escape(bank.name)+'</option>');
+  if (row?.destinationAccount && !banks.some(bank=>bank.id===row.destinationAccount)) {
+    accounts.push('<option value="'+escape(row.destinationAccount)+'">'+escape(row.destinationName || 'Conta anterior')+'</option>');
+  }
+  form.elements.destinationAccount.innerHTML = '<option value="">Sem conta vinculada</option>'+accounts.join('');
+  form.elements.destinationAccount.value = row?.destinationAccount || '';
+  $('#incomeBankHint').hidden = accounts.length>0;
+}
 function openEditor(row, type) {
   const form = $('#entry');
   form.reset();
@@ -628,6 +654,8 @@ function openEditor(row, type) {
   $('#editorTitle').textContent = row ? 'Editar lançamento' : type==='income' ? 'Novo ganho' : 'Nova dívida';
   $('#paidLabel').textContent = type==='income' ? 'Já recebi' : 'Já paguei';
   $('#installments').hidden = type==='income' || !!row;
+  $('#incomeDetails').hidden = type!=='income';
+  if (type==='income') setIncomeFields(form,row);
   $('#remove').hidden = !row;
   const defaultDay = type==='debt' && period!=='other' ? period : today().slice(-2);
   form.elements.date.value = row?.date || month+'-'+Math.min(Number(defaultDay),28).toString().padStart(2,'0');
@@ -650,6 +678,19 @@ $('#entry').addEventListener('submit',async event=>{
     return;
   }
   const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid'),...(edit?.cardId ? {cardId:edit.cardId,cardName:edit.cardName} : {})};
+  if (row.type==='income') {
+    const incomeType = values.get('incomeType');
+    if (Object.hasOwn(incomeTypes,incomeType)) row.incomeType = incomeType;
+    const destinationId = values.get('destinationAccount');
+    const selectedBank = banks.find(bank=>bank.id===destinationId);
+    if (selectedBank) {
+      row.destinationAccount = selectedBank.id;
+      row.destinationName = selectedBank.name;
+    } else if (destinationId && destinationId===edit?.destinationAccount) {
+      row.destinationAccount = edit.destinationAccount;
+      row.destinationName = edit.destinationName;
+    }
+  }
   const offsetCount = edit ? 1 : total-current+1;
   const seriesId = edit?.seriesId ?? (offsetCount>1 ? row.id : null);
   const additions = Array.from({length:offsetCount},(_,offset)=>({...row,...(seriesId ? {seriesId} : {}),id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
@@ -849,7 +890,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=18',location.href);
+  const url=new URL('./?v=19',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

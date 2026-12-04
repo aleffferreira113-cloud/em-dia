@@ -1,11 +1,11 @@
-const cacheName = 'em-dia-assets-v18';
+const cacheName = 'em-dia-assets-v19';
 const appShell = './index.html';
 const assets = [
   appShell,
-  './style.css?v=18',
-  './app.js?v=18',
-  './manifest.webmanifest?v=18',
-  './icon.png?v=18',
+  './style.css?v=19',
+  './app.js?v=19',
+  './manifest.webmanifest?v=19',
+  './icon.png?v=19',
   './icon.png',
   './icon-512.png'
 ];
