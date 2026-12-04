@@ -2,29 +2,18 @@
 const $ = selector => document.querySelector(selector);
 const storage = 'em-dia-v1';
 const backup = 'em-dia-connection-v1';
-const bankStorage = 'em-dia-bank-balances-v1';
-const bankLedgerStorage = 'em-dia-bank-ledger-v1';
-const investmentsStorage = 'em-dia-investments-v1';
-const limitStorage = 'em-dia-card-limits-v1';
-const customCardStorage = 'em-dia-custom-cards-v1';
 const defaultCards = [
   {id:'nubank',name:'Nubank',day:'23'},
   {id:'banrisul',name:'Banrisul',day:'23'},
   {id:'itau',name:'Itaú',day:'20'}
 ];
-const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id || id && cardTags[card.id]===id);
+const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
-let limits = read(limitStorage, {});
-let customCards = read(customCardStorage, []);
-let investments = read(investmentsStorage, []);
+let limits, customCards, investments, banks, transfers;
 let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
-function readBankLedger() {
-  return read(bankLedgerStorage,null) ?? {banks:read(bankStorage,[]),transfers:[]};
-}
-let {banks,transfers} = readBankLedger();
 let bankId = null;
 let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).format(new Date());
 let period = '05';
@@ -32,124 +21,37 @@ let page = '';
 let edit = null;
 let busy = false;
 let syncState = connection ? 'Conectando…' : 'Neste aparelho';
-// The deployed storage API preserves extra fields on records. Keep the encrypted
-// payload in a reserved record so older clients retain it on ordinary saves.
-const privateRecordId = 'em-dia-private-vault-v1';
-const keyStorage = 'em-dia-private-keys-v1';
-const privatePage = () => ['bancos','cartoes','investimentos'].includes(page);
-let privateUnlocked = false;
-let privateKey = null;
-let privateRecord = data.rows.find(row=>row.id===privateRecordId);
-data = {...data,rows:data.rows.filter(row=>row.id!==privateRecordId)};
-let cardTags = {};
+// The deployed storage API preserves extra fields on records. Use reserved
+// record IDs for metadata, outside the date range of ordinary transactions.
+const detailsRecordId = 'em-dia-shared-details-v1';
+const metadataIds = new Set([detailsRecordId,'em-dia-private-vault-v1']);
+let metadata = [];
 
-function localPrivateData() {
-  return {...readBankLedger(),investments:read(investmentsStorage,[]),
-    limits:read(limitStorage,{}),customCards:read(customCardStorage,[]),cardTags:{}};
+function applySyncedData(next) {
+  metadata = next.rows.filter(row=>metadataIds.has(row.id));
+  data = {...next,rows:next.rows.filter(row=>!metadataIds.has(row.id))};
+  const details = metadata.find(row=>row.id===detailsRecordId)?.details;
+  ({banks,transfers,investments,limits,customCards}=details ?? {
+    banks:[],transfers:[],investments:[],limits:{},customCards:[]
+  });
 }
-function privateData() {
-  return {banks,transfers,investments,limits,customCards,cardTags};
-}
-function applyPrivateData(next) {
-  ({banks,transfers,investments,limits,customCards,cardTags}=next);
-}
-const bytesToBase64 = bytes => btoa(String.fromCharCode(...bytes));
-const base64ToBytes = value => Uint8Array.from(atob(value),char=>char.charCodeAt(0));
-const privateContext = new TextEncoder().encode(privateRecordId);
-function getPrivateKey(target) {
-  return target && read(keyStorage,{})[target.endpoint];
-}
-function rememberPrivateKey(target,key) {
-  localStorage.setItem(keyStorage,JSON.stringify({...read(keyStorage,{}),[target.endpoint]:key}));
-}
-function importPrivateKey(raw) {
-  return crypto.subtle.importKey('raw',base64ToBytes(raw),'AES-GCM',false,['encrypt','decrypt']);
-}
-async function sealPrivateData(value) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(JSON.stringify(value));
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:privateContext},privateKey,encoded));
-  let packed = '';
-  for (let index=0;index<ciphertext.length;index+=8192) {
-    packed += String.fromCharCode(...ciphertext.subarray(index,index+8192));
-  }
-  return {id:privateRecordId,type:'debt',name:'Dados privados criptografados',
-    date:'1900-01-01',amount:1,current:1,total:1,paid:true,vault:{iv:bytesToBase64(iv),ciphertext:btoa(packed)}};
-}
-async function loadPrivateData() {
-  privateUnlocked = false;
-  privateKey = null;
-  const raw = getPrivateKey(connection);
-  if (!privateRecord?.vault || !raw) return;
-  try {
-    const key = await importPrivateKey(raw);
-    const {iv,ciphertext} = privateRecord.vault;
-    const clear = await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(iv),additionalData:privateContext},key,base64ToBytes(ciphertext));
-    const value = JSON.parse(new TextDecoder().decode(clear));
-    for (const field of ['banks','transfers','investments','customCards']) {
-      if (!Array.isArray(value[field])) throw Error('Dados privados inválidos.');
-    }
-    if (!value.limits || !value.cardTags) throw Error('Dados privados inválidos.');
-    applyPrivateData(value);
-    privateKey = key;
-    privateUnlocked = true;
-  } catch {
-    privateUnlocked = false;
-  }
-}
-function renderPrivateAccess() {
-  const action = !connection
-    ? '<button class="primary" data-connect>Conectar com link de acesso</button>'
-    : privateRecord
-      ? '<button class="primary" data-connect>Usar link pessoal</button>'
-      : syncState==='Sincronizado'
-        ? '<button class="primary" data-enable-private>Ativar minha sincronização</button>'
-        : '<button class="primary" data-retry-sync>Tentar sincronizar</button>';
-  const detail = !connection ? 'Conecte este aparelho para armazenar teus registros junto com o app.'
-    : privateRecord ? 'Cole o link pessoal copiado do aparelho onde a sincronização privada foi ativada.'
-    : 'Ative uma vez no teu aparelho. Os dados antigos que ainda estiverem nele serão incluídos.';
-  $('#view').innerHTML = '<section class="home-overview"><h2>Dados privados</h2><p class="note">'+detail+'</p>'+action+'</section>';
-}
-async function enablePrivateSync() {
-  if (busy || !connection || privateRecord || syncState!=='Sincronizado') return;
-  busy = true;
-  try {
-    const fresh = await readRemote(connection);
-    if (!fresh.ok) throw Error(fresh.error);
-    await setData(fresh.data);
-    if (privateRecord) {
-      message('A sincronização privada já foi ativada. Use o link pessoal.');
-      return;
-    }
-    const raw = getPrivateKey(connection) || bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
-    rememberPrivateKey(connection,raw);
-    privateKey = await importPrivateKey(raw);
-    const existing = localPrivateData();
-    existing.cardTags = Object.fromEntries(defaultCards.map(card=>[card.id,uniqueId()]));
-    const record = await sealPrivateData(existing);
-    const result = await api(connection,{action:'save',revision:data.revision,rows:[...data.rows,record]});
-    if (result.conflict) {
-      await setData(result.data);
-      throw Error('Houve uma atualização. Tente novamente.');
-    }
-    if (!result.ok) throw Error(result.error || 'Não consegui ativar a sincronização.');
-    await setData(result.data);
-    message('Dados privados sincronizados. Em ⚙, copie teu link pessoal.');
-  } catch(error) { message(error.message || 'Não consegui ativar a sincronização.'); }
-  finally {busy = false;}
-}
-async function updatePrivate(changes) {
-  if (!connection || !privateUnlocked) throw Error('Conecte este aparelho com teu link pessoal.');
+applySyncedData(data);
+
+async function updateDetails(changes) {
+  if (!connection) throw Error('Conecte com o link compartilhado para salvar e sincronizar.');
   if (busy) throw Error('Aguarde a sincronização e tente novamente.');
   busy = true;
   try {
-    const record = await sealPrivateData({...privateData(),...changes});
-    const result = await api(connection,{action:'save',revision:data.revision,rows:[...data.rows,record]});
+    const details = {banks,transfers,investments,limits,customCards,...changes};
+    const record = {id:detailsRecordId,type:'debt',name:'Configurações sincronizadas',
+      date:'1900-01-01',amount:1,current:1,total:1,paid:true,details};
+    const rows = [...data.rows,...metadata.filter(row=>row.id!==detailsRecordId),record];
+    const result = await api(connection,{action:'save',revision:data.revision,rows});
     if (result.conflict) {
       await setData(result.data);
       throw Error('Outro aparelho fez uma alteração. Confira os dados e tente de novo.');
     }
-    if (!result.ok) throw Error(result.error || 'Não foi possível sincronizar os dados privados.');
+    if (!result.ok) throw Error(result.error || 'Não foi possível sincronizar.');
     await setData(result.data);
     message('');
   } finally { busy = false; }
@@ -198,10 +100,6 @@ function render() {
   $('#month').textContent = label;
   $('.month').classList.toggle('bank-month', ['bancos','investimentos'].includes(page));
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
-  if (privatePage() && !privateUnlocked) {
-    renderPrivateAccess();
-    return;
-  }
   if (page === 'investimentos') {
     renderInvestments();
     return;
@@ -240,7 +138,7 @@ function render() {
       +'<div class="quick-actions" aria-label="Atalhos">'
       +'<button data-add="debt"><span aria-hidden="true">＋</span>Nova dívida</button>'
       +'<button data-add="income"><span aria-hidden="true">↙</span>Novo ganho</button>'
-      +'<button '+(privateUnlocked && banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
+      +'<button '+(banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
       +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div>'
       +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
       +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
@@ -280,7 +178,7 @@ function renderInvestments() {
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
     +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'+(investments.length ? '<button class="file-button" data-cdi-calculator>Simular CDI</button>' : '')+'<label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
     +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')
-    +'<p class="note">Valores manuais, sincronizados pelo teu link pessoal. O saldo inclui valores que servem de garantia.</p>';
+    +'<p class="note">Valores manuais, sincronizados pelo link compartilhado. O saldo inclui valores que servem de garantia.</p>';
   $('#investmentImport').onchange = importInvestments;
 }
 function openCdiCalculator() {
@@ -312,7 +210,7 @@ $('#cdiForm')?.addEventListener('submit',event=>{
   const balance = items.reduce((total,item)=>total+item.balance,0);
   result.textContent = 'Rendimento bruto estimado: '+money(gain)+' · Saldo projetado: '+money(balance+gain);
 });
-function storeInvestments(next) { return updatePrivate({investments:next}); }
+function storeInvestments(next) { return updateDetails({investments:next}); }
 function openInvestment(id) {
   const item = investments.find(investment=>investment.id===id);
   investmentId = item?.id ?? null;
@@ -401,7 +299,7 @@ function renderCards() {
       +'<button class="primary" data-card-purchase="'+card.id+'">+ Lançar compra</button></article>';
   });
   $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
-    +'<p class="note">Os cartões e os limites sincronizam pelo teu link pessoal. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
+    +'<p class="note">Os cartões e os limites sincronizam pelo link compartilhado. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
 }
 function parseCardAmount(value) {
   const input = value.trim();
@@ -428,7 +326,7 @@ $('#addCardForm')?.addEventListener('submit',async event=>{
   }
   const next = [...customCards,{id:uniqueId(),name,day:String(day).padStart(2,'0'),limit}];
   try {
-    await updatePrivate({customCards:next});
+    await updateDetails({customCards:next});
   } catch(failure) {
     error.textContent = failure.message || 'Não foi possível sincronizar.';
     return;
@@ -466,7 +364,7 @@ $('#cardLimitForm')?.addEventListener('submit', async event => {
   }
   const next = {...limits,[cardId]:amount};
   try {
-    await updatePrivate({limits:next});
+    await updateDetails({limits:next});
   } catch(error) {
     $('#limitError').textContent = error.message || 'Não foi possível sincronizar.';
     return;
@@ -491,7 +389,7 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
   const remainder = amount%total;
   const rows = Array.from({length:total},(_,i)=>({
     id:uniqueId(),type:'debt',name,amount:base+(i<remainder?1:0),
-    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:cardTags[card.id] || card.id
+    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id,cardName:card.name
   }));
   const button = $('#savePurchase');
   if (button.disabled) return;
@@ -521,7 +419,7 @@ function renderBanks() {
       +transfer.date.split('-').reverse().join('/')+'</small></div><b>'+money(transfer.amount)+'</b></div>'
   ).join('') || empty('Nenhuma transferência registrada.');
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
-    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, sincronizados pelo teu link pessoal.</p></section>'
+    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, sincronizados pelo link compartilhado.</p></section>'
     +'<section class="section"><div class="section-head"><h2>Transferências</h2>'
     +(banks.length>=2 ? '<button class="primary" data-bank-transfer>Registrar transferência</button>' : '')
     +'</div><div class="panel">'+history+'</div>'+(banks.length<2 ? '<p class="note">Cadastre duas contas para registrar uma transferência.</p>' : '')+'</section>';
@@ -538,7 +436,7 @@ function openBankEditor(id) {
 }
 async function saveBanks(next) {
   try {
-    await updatePrivate({banks:next});
+    await updateDetails({banks:next});
   } catch(error) {
     $('#bankError').textContent = error.message || 'Não foi possível sincronizar.';
     return;
@@ -589,7 +487,7 @@ $('#useFullBankBalance')?.addEventListener('click',()=>{
 $('#bankTransferForm')?.addEventListener('submit',async event=>{
   event.preventDefault();
   const fields = event.currentTarget.elements;
-  const latest = privateData();
+  const latest = {banks,transfers};
   const from = latest.banks.find(bank=>bank.id===fields.from.value);
   const to = latest.banks.find(bank=>bank.id===fields.to.value);
   const amount = parseCardAmount(fields.amount.value);
@@ -608,7 +506,7 @@ $('#bankTransferForm')?.addEventListener('submit',async event=>{
   });
   const record = {from:from.name,to:to.name,amount,date};
   try {
-    await updatePrivate({banks:next,transfers:[...latest.transfers,record]});
+    await updateDetails({banks:next,transfers:[...latest.transfers,record]});
   } catch(failure) {
     error.textContent = failure.message || 'Não foi possível sincronizar.';
     return;
@@ -635,10 +533,8 @@ $('#removeBank')?.addEventListener('click', () => {
   if (bankId && confirm('Excluir o saldo desta conta?')) saveBanks(banks.filter(bank => bank.id !== bankId));
 });
 async function setData(next) {
-  privateRecord = next.rows.find(row=>row.id===privateRecordId);
-  data = {...next,rows:next.rows.filter(row=>row.id!==privateRecordId)};
+  applySyncedData(next);
   try { localStorage.setItem(storage,JSON.stringify(next)); } catch {}
-  await loadPrivateData();
   render();
 }
 function setConnection(next) {
@@ -680,9 +576,9 @@ async function save(rows) {
   busy = true;
   try {
     if (!connection) {
-      await setData({rows,revision:0});
+      await setData({rows:[...rows,...metadata],revision:0});
     } else {
-      const result = await api(connection,{action:'save',revision:data.revision,rows:privateRecord ? [...rows,privateRecord] : rows});
+      const result = await api(connection,{action:'save',revision:data.revision,rows:[...rows,...metadata]});
       if (result.conflict) {
         await setData(result.data);
         throw new Error('O outro celular atualizou as contas. Revise e salve sua alteração de novo.');
@@ -706,7 +602,7 @@ async function refresh() {
     const result = await readRemote(connection);
     if (!result.ok) throw new Error(result.error);
     syncState = 'Sincronizado';
-    if (result.data.revision!==data.revision || !privateUnlocked && getPrivateKey(connection)) await setData(result.data);
+    if (result.data.revision!==data.revision) await setData(result.data);
     else render();
     message('');
   } catch {
@@ -770,7 +666,6 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.hasAttribute('data-enable-private')) { void enablePrivateSync(); return; }
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
@@ -801,7 +696,6 @@ function updateConfig() {
   form.elements.endpoint.value=connection?.endpoint || '';
   form.elements.key.value=connection?.key || '';
   $('#shareLink').hidden=$('#disconnect').hidden=!connection;
-  if ($('#privateLink')) $('#privateLink').hidden=!privateUnlocked;
 }
 $('#settings').onclick=()=>{updateConfig();$('#config').showModal();};
 const syncStatus = value => {$('#connectionStatus').textContent=value;};
@@ -820,30 +714,21 @@ async function connect(target, fromInvite = false) {
   try {
     let result=await readRemote(target,()=>syncStatus('O Apps Script demorou. Tentando mais uma vez…'));
     if (!result.ok) throw new Error(result.error);
-    if (!fromInvite && !result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para a conta compartilhada?')) {
-      result=await api(target,{action:'save',revision:result.data.revision,rows:data.rows});
+    if (!fromInvite && !result.data.rows.some(row=>!metadataIds.has(row.id)) && data.rows.length && confirm('Enviar os lançamentos deste aparelho para a conta compartilhada?')) {
+      result=await api(target,{action:'save',revision:result.data.revision,rows:[...data.rows,...result.data.rows.filter(row=>metadataIds.has(row.id))]});
       if (!result.ok) throw new Error(result.error || 'A conta mudou. Tente novamente.');
     } else if (data.rows.length && (!connection || target.endpoint!==connection.endpoint) &&
       !confirm('Carregar as contas compartilhadas neste aparelho?')) {
       syncStatus('Conexão cancelada.');
       return;
     }
-    const months=[...new Set(result.data.rows.map(row=>row.date.slice(0,7)))].sort();
+    const months=[...new Set(result.data.rows.filter(row=>!metadataIds.has(row.id)).map(row=>row.date.slice(0,7)))].sort();
     if (!months.includes(month) && months.length) month=months.find(candidate=>candidate>=month) || months.at(-1);
     syncState='Sincronizado';
-    if (target.personal) {
-      if (!/^[A-Za-z0-9+/]{43}=$/.test(target.personal) || !result.data.rows.some(row=>row.id===privateRecordId)) throw Error('Link pessoal inválido.');
-      const key = await importPrivateKey(target.personal);
-      const {iv,ciphertext} = result.data.rows.find(row=>row.id===privateRecordId).vault;
-      try {
-        await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(iv),additionalData:privateContext},key,base64ToBytes(ciphertext));
-      } catch { throw Error('Este link pessoal não abre os dados privados desta conta.'); }
-      rememberPrivateKey(target,target.personal);
-    }
     setConnection({endpoint:target.endpoint,key:target.key});
     await setData(result.data);
     updateConfig();
-    syncStatus(privateUnlocked?'Contas e dados privados sincronizados.':'Dívidas e recebimentos sincronizados.');
+    syncStatus('Contas sincronizadas.');
     message('');
     if (fromInvite) {
       history.replaceState(null,'','#inicio');
@@ -869,7 +754,7 @@ function parseInvite(value) {
     const fields=new URLSearchParams(url.hash.slice(1));
     const endpoint=fields.get('endpoint');
     const key=fields.get('key');
-    return endpoint && key ? {endpoint,key,personal:fields.get('personal')} : null;
+    return endpoint && key ? {endpoint,key} : null;
   } catch {return null;}
 }
 $('#connection').onsubmit=event=>{
@@ -898,22 +783,14 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=16',location.href);
+  const url=new URL('./?v=17',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
-  try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre dívidas e recebimentos.');}
+  try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
 };
-$('#privateLink')?.addEventListener('click',async ()=>{
-  const key = getPrivateKey(connection);
-  if (!key || !privateUnlocked) return;
-  const url = new URL('./?v=16',location.href);
-  url.hash = new URLSearchParams({endpoint:connection.endpoint,key:connection.key,personal:key}).toString();
-  try {await navigator.clipboard.writeText(url.href); syncStatus('Link pessoal copiado. Use apenas nos teus aparelhos.');}
-  catch {prompt('Copie teu link pessoal',url.href);}
-});
 $('#disconnect').onclick=()=>{
   if (busy) return;
-  setConnection(null);privateUnlocked=false;privateKey=null;syncState='Neste aparelho';render();updateConfig();syncStatus('Desconectado. A cópia neste aparelho foi mantida.');
+  setConnection(null);syncState='Neste aparelho';render();updateConfig();syncStatus('Desconectado. A cópia neste aparelho foi mantida.');
 };
 $('#export').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({rows:data.rows},null,2)],{type:'application/json'}));
@@ -932,7 +809,7 @@ async function importBackup(text) {
   const incoming = JSON.parse(text).rows;
   if (!validRows(incoming)) throw new Error('Arquivo de dados inválido.');
   const ids = new Set(data.rows.map(row=>row.id));
-  const additions = incoming.filter(row=>row.id!==privateRecordId && !ids.has(row.id));
+  const additions = incoming.filter(row=>!metadataIds.has(row.id) && !ids.has(row.id));
   if (additions.length && !await save([...data.rows,...additions])) {
     syncStatus('Não foi possível salvar a importação.');
     return false;
