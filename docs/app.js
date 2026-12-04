@@ -242,9 +242,17 @@ function openCdiCalculator() {
   $('#cdiResult').textContent = '';
   $('#cdiCalculator').showModal();
 }
-function projectedYield(items, annualRate, days) {
+function projection(items,annualRate,businessDays,calendarDays) {
   const dailyDI = Math.expm1(Math.log1p(annualRate/100)/252);
-  return Math.round(items.reduce((total,item)=>total+item.balance*Math.expm1(days*Math.log1p(dailyDI*item.cdi/100)),0));
+  const irRate = calendarDays<=180 ? .225 : calendarDays<=360 ? .20 : calendarDays<=720 ? .175 : .15;
+  const iofRate = Math.max(0,Math.floor((30-calendarDays)*100/30))/100;
+  return items.reduce((sum,item)=>{
+    const gross = Math.round(item.balance*Math.expm1(businessDays*Math.log1p(dailyDI*item.cdi/100)));
+    const iof = Math.round(Math.min(gross*iofRate,(item.balance+gross)*calendarDays*.01));
+    const ir = Math.round((gross-iof)*irRate);
+    return {principal:sum.principal+item.balance,gross:sum.gross+gross,
+      iof:sum.iof+iof,ir:sum.ir+ir,net:sum.net+gross-iof-ir};
+  },{principal:0,gross:0,iof:0,ir:0,net:0});
 }
 $('#cdiForm')?.addEventListener('submit',event=>{
   event.preventDefault();
@@ -252,16 +260,27 @@ $('#cdiForm')?.addEventListener('submit',event=>{
   const text = fields.annualRate.value.trim();
   const rate = Number(text.replace(',','.'));
   const days = Number(fields.days.value);
+  const calendarDays = Number(fields.calendarDays.value);
   const selected = fields.investment.value;
   const items = selected==='all' ? investments : investments.filter(item=>item.id===selected);
   const result = $('#cdiResult');
-  if (!/^\d+(?:[,.]\d+)?$/.test(text) || rate>100 || !Number.isInteger(days) || days<1 || days>2520 || !items.length) {
-    result.textContent = 'Informe uma taxa anual entre 0% e 100% e de 1 a 2.520 dias úteis.';
+  if (!/^\d+(?:[,.]\d+)?$/.test(text) || rate>100 || !Number.isInteger(calendarDays) ||
+      calendarDays<1 || calendarDays>3660 || fields.days.value==='' || !Number.isInteger(days) ||
+      days<0 || days>2520 || days>calendarDays || !items.length) {
+    result.textContent = 'Confira a taxa e o prazo. Os dias úteis devem caber nos dias corridos.';
     return;
   }
-  const gain = projectedYield(items,rate,days);
-  const balance = items.reduce((total,item)=>total+item.balance,0);
-  result.textContent = 'Rendimento bruto estimado: '+money(gain)+' · Saldo projetado: '+money(balance+gain);
+  const values = projection(items,rate,days,calendarDays);
+  if (!Object.values(values).every(Number.isSafeInteger) || !Number.isSafeInteger(values.principal+values.gross)) {
+    result.textContent = 'O resultado é grande demais. Reduza o prazo ou a taxa.';
+    return;
+  }
+  result.innerHTML = '<dl class="investment-projection">'
+    +'<div><dt>Rendimento bruto</dt><dd>'+money(values.gross)+'</dd></div>'
+    +'<div><dt>Rendimento líquido</dt><dd>'+money(values.net)+'</dd></div>'
+    +'<div><dt>Saldo bruto projetado</dt><dd>'+money(values.principal+values.gross)+'</dd></div>'
+    +'<div><dt>Saldo líquido projetado</dt><dd>'+money(values.principal+values.net)+'</dd></div></dl>'
+    +'<p class="note">IR estimado '+money(values.ir)+' · IOF estimado '+money(values.iof)+'</p>';
 });
 function storeInvestments(next) { return updateDetails({investments:next}); }
 function openInvestment(id) {
@@ -947,7 +966,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=21',location.href);
+  const url=new URL('./?v=22',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
