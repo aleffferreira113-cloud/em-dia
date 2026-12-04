@@ -3,6 +3,7 @@ const $ = selector => document.querySelector(selector);
 const storage = 'em-dia-v1';
 const backup = 'em-dia-connection-v1';
 const bankStorage = 'em-dia-bank-balances-v1';
+const bankLedgerStorage = 'em-dia-bank-ledger-v1';
 const investmentsStorage = 'em-dia-investments-v1';
 const limitStorage = 'em-dia-card-limits-v1';
 const customCardStorage = 'em-dia-custom-cards-v1';
@@ -20,7 +21,10 @@ let investments = read(investmentsStorage, []);
 let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
-let banks = read(bankStorage, []);
+function readBankLedger() {
+  return read(bankLedgerStorage,null) ?? {banks:read(bankStorage,[]),transfers:[]};
+}
+let {banks,transfers} = readBankLedger();
 let bankId = null;
 let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).format(new Date());
 let period = '05';
@@ -374,8 +378,15 @@ function renderBanks() {
     '<div class="row"><button class="row-text" data-bank-id="'+bank.id+'"><span>'+escape(bank.name)+'</span><small>Atualizado em '+updated.format(new Date(bank.updatedAt))+'</small></button><b>'+money(bank.amount)+'</b></div>'
   ).join('') || empty('Nenhuma conta cadastrada.');
   const total = banks.reduce((value, bank) => value + bank.amount, 0);
+  const history = [...transfers].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(transfer=>
+    '<div class="row"><div class="row-text"><span>'+escape(transfer.from)+' para '+escape(transfer.to)+'</span><small>'
+      +transfer.date.split('-').reverse().join('/')+'</small></div><b>'+money(transfer.amount)+'</b></div>'
+  ).join('') || empty('Nenhuma transferência registrada.');
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
-    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, guardados neste aparelho.</p></section>';
+    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, guardados neste aparelho.</p></section>'
+    +'<section class="section"><div class="section-head"><h2>Transferências</h2>'
+    +(banks.length>=2 ? '<button class="primary" data-bank-transfer>Registrar transferência</button>' : '')
+    +'</div><div class="panel">'+history+'</div>'+(banks.length<2 ? '<p class="note">Cadastre duas contas para registrar uma transferência.</p>' : '')+'</section>';
 }
 function openBankEditor(id) {
   const bank = banks.find(item => item.id === id);
@@ -387,17 +398,63 @@ function openBankEditor(id) {
   $('#bankError').textContent = '';
   $('#bankEditor').showModal();
 }
+function storeBankLedger(nextBanks,nextTransfers) {
+  localStorage.setItem(bankLedgerStorage,JSON.stringify({banks:nextBanks,transfers:nextTransfers}));
+  banks = nextBanks;
+  transfers = nextTransfers;
+}
 function saveBanks(next) {
   try {
-    localStorage.setItem(bankStorage, JSON.stringify(next));
+    storeBankLedger(next,transfers);
   } catch {
     $('#bankError').textContent = 'Não consegui salvar neste aparelho. Tente novamente.';
     return;
   }
-  banks = next;
   $('#bankEditor').close();
   render();
 }
+function openBankTransfer() {
+  const form = $('#bankTransferForm');
+  form.reset();
+  const options = banks.map(bank=>'<option value="'+bank.id+'">'+escape(bank.name)+'</option>').join('');
+  form.elements.from.innerHTML = '<option value="">Selecione a origem</option>'+options;
+  form.elements.to.innerHTML = '<option value="">Selecione o destino</option>'+options;
+  form.elements.date.value = today();
+  form.elements.date.max = today();
+  $('#bankTransferError').textContent = '';
+  $('#bankTransferEditor').showModal();
+}
+$('#bankTransferForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const latest = readBankLedger();
+  const from = latest.banks.find(bank=>bank.id===fields.from.value);
+  const to = latest.banks.find(bank=>bank.id===fields.to.value);
+  const amount = parseCardAmount(fields.amount.value);
+  const date = fields.date.value;
+  const error = $('#bankTransferError');
+  if (!from || !to || from.id===to.id || !Number.isFinite(amount) || amount<=0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || date>today()) {
+    error.textContent = 'Escolha duas contas diferentes, um valor positivo e a data da transferência.';
+    return;
+  }
+  const updatedAt = new Date().toISOString();
+  const next = latest.banks.map(bank=>{
+    if (bank.id===from.id) return {...bank,amount:bank.amount-amount,updatedAt};
+    if (bank.id===to.id) return {...bank,amount:bank.amount+amount,updatedAt};
+    return bank;
+  });
+  const record = {from:from.name,to:to.name,amount,date};
+  try {
+    storeBankLedger(next,[...latest.transfers,record]);
+  } catch {
+    error.textContent = 'Não consegui salvar neste aparelho. Tente novamente.';
+    return;
+  }
+  $('#bankTransferEditor').close();
+  render();
+  message('Transferência registrada. Os dois saldos foram atualizados.');
+});
 $('#bankForm')?.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -548,6 +605,7 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
   if (button.hasAttribute('data-cdi-calculator')) { openCdiCalculator(); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
@@ -662,7 +720,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=11',location.href);
+  const url=new URL('./?v=12',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -723,6 +781,11 @@ if (invite) {
   void connect(invite,true);
 }
 window.addEventListener('hashchange',render);
+window.addEventListener('storage',event=>{
+  if (event.key!==bankLedgerStorage) return;
+  ({banks,transfers}=readBankLedger());
+  if (page==='bancos') render();
+});
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) void refresh();});
 setInterval(()=>{if (!document.hidden && !document.querySelector('dialog[open]')) void refresh();},30000);
 render();
