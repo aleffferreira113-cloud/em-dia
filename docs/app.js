@@ -10,6 +10,7 @@ let period = '05';
 let page = '';
 let edit = null;
 let busy = false;
+let syncState = connection ? 'Conectando…' : 'Neste aparelho';
 const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
 const dateLabel = date => date.slice(8,10)+'/'+date.slice(5,7);
 const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Fortaleza'}).format(new Date());
@@ -45,6 +46,7 @@ function render() {
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
+  if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   const rows = rowsOfMonth();
   const debts = rows.filter(row=>row.type==='debt');
   const incomes = rows.filter(row=>row.type==='income');
@@ -55,11 +57,13 @@ function render() {
     const coming = due.filter(row=>row.date>=today()).slice(0,5);
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
-    $('#view').innerHTML = '<section class="hero"><p>Falta pagar no mês</p><strong>'+money(sum(due))+'</strong><p class="sub">'+due.length+' contas em aberto · '+money(paid)+' pagos</p><div class="metrics"><div><span>Recebido</span><b class="positive">'+money(received)+'</b></div><div><span>Saldo previsto</span><b>'+money(sum(incomes)-sum(debts))+'</b></div></div></section>'
-      +(data.rows.length===0 ? '<section class="section panel empty">Abra as configurações para conectar o Apps Script ou importar suas contas.</section>' : '')
+    const paidPercent = sum(debts) ? Math.round(100*paid/sum(debts)) : 0;
+    $('#view').innerHTML = '<section class="hero"><div class="hero-main"><p>Falta pagar no mês</p><strong>'+money(sum(due))+'</strong><span class="hero-count">'+due.length+' contas em aberto</span><div class="payment-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p>'+money(paid)+' pagos <span>'+paidPercent+'%</span></p></div></div><div class="metrics"><div><span>Recebido</span><b class="positive">'+money(received)+'</b></div><div><span>Saldo previsto</span><b>'+money(sum(incomes)-sum(debts))+'</b></div></div></section>'
+      +(data.rows.length===0 && !connection ? '<section class="section panel empty connect-card"><p>Já usa o Em Dia em outro aparelho?</p><button data-connect class="primary">Conectar minhas contas</button></section>' : '')
+      +'<div class="dashboard-grid">'
       +'<section class="section"><div class="section-head"><h2>Últimas parcelas</h2></div>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</section>'
       +'<section class="section"><div class="section-head"><h2>Falta só mais uma</h2></div>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</section>'
-      +'<section class="section"><div class="section-head"><h2>Próximos vencimentos</h2></div>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section>';
+      +'<section class="section"><div class="section-head"><h2>Próximos vencimentos</h2></div>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section></div>';
     if (month==='2026-12' && debts.some(row=>row.id.startsWith('print-'))) {
       $('#view').insertAdjacentHTML('beforeend','<p class="note">Importação dos prints de dezembro. Os lançamentos visíveis correspondem ao saldo em aberto. O app anterior registrava mais R$ 905,23 em despesas sem detalhes nos prints.</p>');
     }
@@ -88,14 +92,20 @@ function endpointValid(endpoint) {
   return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(endpoint);
 }
 async function api(target, payload) {
-  const response = await fetch(target.endpoint,{
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(),20000);
+  try {
+    const response = await fetch(target.endpoint,{
     method:'POST', credentials:'omit',
     headers:{'Content-Type':'text/plain;charset=UTF-8'},
     body:JSON.stringify({...payload,key:target.key}),
-    signal:AbortSignal.timeout(20000)
-  });
-  if (!response.ok) throw new Error('O Apps Script não respondeu.');
-  return await response.json();
+    signal:controller.signal
+    });
+    if (!response.ok) throw new Error('O Apps Script não respondeu.');
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 async function save(rows) {
   if (busy) return false;
@@ -127,9 +137,13 @@ async function refresh() {
   try {
     const result = await api(connection,{action:'read'});
     if (!result.ok) throw new Error(result.error);
+    syncState = 'Sincronizado';
     if (result.data.revision!==data.revision) setData(result.data);
+    else render();
     message('');
   } catch {
+    syncState = 'Sem conexão';
+    render();
     message('Sem conexão com o Apps Script. Exibindo a última cópia salva neste aparelho.');
   } finally {
     busy = false;
@@ -188,6 +202,7 @@ $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
   const {add,edit:editId,toggle,period:nextPeriod}=button.dataset;
+  if (button.hasAttribute('data-connect')) $('#settings').click();
   if (add) openEditor(null,add);
   if (editId) {
     const row = data.rows.find(row=>row.id===editId);
@@ -204,41 +219,73 @@ function updateConfig() {
 }
 $('#settings').onclick=()=>{updateConfig();$('#config').showModal();};
 const syncStatus = value => {$('#connectionStatus').textContent=value;};
-$('#connection').onsubmit=async event=>{
-  event.preventDefault();
+async function connect(target, fromInvite = false) {
   if (busy) return;
-  const fields=new FormData(event.currentTarget);
-  const target={endpoint:fields.get('endpoint').trim(),key:fields.get('key').trim()};
-  if (!endpointValid(target.endpoint)) return syncStatus('Use a URL da implantação do Apps Script que termina em /exec.');
+  if (!endpointValid(target.endpoint) || !/^[a-zA-Z0-9_-]{24,128}$/.test(target.key)) {
+    syncStatus('Confira o link ou a chave de acesso.');
+    return;
+  }
   busy=true;
-  syncStatus('Conectando…');
+  syncStatus('Buscando suas contas…');
   try {
     let result=await api(target,{action:'read'});
     if (!result.ok) throw new Error(result.error);
-    if (!result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para o Apps Script vazio?')) {
+    if (!fromInvite && !result.data.rows.length && data.rows.length && confirm('Enviar os lançamentos deste aparelho para a conta compartilhada?')) {
       result=await api(target,{action:'save',revision:result.data.revision,rows:data.rows});
-      if (!result.ok) throw new Error(result.error || 'O Apps Script mudou. Tente novamente.');
+      if (!result.ok) throw new Error(result.error || 'A conta mudou. Tente novamente.');
     } else if (data.rows.length && (!connection || target.endpoint!==connection.endpoint) &&
-      !confirm('Carregar o Apps Script neste aparelho? Se quiser preservar a cópia atual, cancele e baixe um backup antes.')) return syncStatus('Conexão cancelada.');
+      !confirm('Carregar as contas compartilhadas neste aparelho?')) {
+      syncStatus('Conexão cancelada.');
+      return;
+    }
+    const months=[...new Set(result.data.rows.map(row=>row.date.slice(0,7)))].sort();
+    if (!months.includes(month) && months.length) month=months.find(candidate=>candidate>=month) || months.at(-1);
+    syncState='Sincronizado';
     setConnection(target);
     setData(result.data);
     updateConfig();
-    syncStatus('Apps Script conectado.');
+    syncStatus('Contas sincronizadas.');
     message('');
+    if (fromInvite) {
+      history.replaceState(null,'','#inicio');
+      $('#inviteForm')?.reset();
+      $('#config').close();
+      render();
+    }
   } catch(error) {
-    syncStatus('Falha ao conectar. '+error.message);
+    syncStatus('Não consegui carregar as contas. Confira a conexão e tente usar o link de novo.');
   } finally {busy=false;}
+}
+function parseInvite(value) {
+  try {
+    const url=new URL(value.trim(),location.href);
+    const fields=new URLSearchParams(url.hash.slice(1));
+    const endpoint=fields.get('endpoint');
+    const key=fields.get('key');
+    return endpoint && key ? {endpoint,key} : null;
+  } catch {return null;}
+}
+$('#connection').onsubmit=event=>{
+  event.preventDefault();
+  const fields=new FormData(event.currentTarget);
+  void connect({endpoint:fields.get('endpoint').trim(),key:fields.get('key').trim()});
 };
+$('#inviteForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const target=parseInvite(new FormData(event.currentTarget).get('invite'));
+  if (!target) return syncStatus('Cole o link completo gerado em Copiar link de acesso.');
+  void connect(target,true);
+});
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL(location.href);
+  const url=new URL('./?v=5',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
 };
 $('#disconnect').onclick=()=>{
   if (busy) return;
-  setConnection(null);updateConfig();syncStatus('Desconectado. A cópia neste aparelho foi mantida.');
+  setConnection(null);syncState='Neste aparelho';render();updateConfig();syncStatus('Desconectado. A cópia neste aparelho foi mantida.');
 };
 $('#export').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({rows:data.rows},null,2)],{type:'application/json'}));
@@ -283,14 +330,13 @@ $('#pasteBackup')?.addEventListener('submit',async event=>{
     if (await importBackup(form.elements.backup.value)) form.reset();
   } catch(error) {syncStatus(error.message);}
 });
-const invite=new URLSearchParams(location.hash.slice(1));
-if (invite.has('endpoint') && invite.has('key')) {
-  history.replaceState(null,'','#inicio');
+const invite=parseInvite(location.href);
+if (invite) {
   updateConfig();
-  $('#connection').elements.endpoint.value=invite.get('endpoint');
-  $('#connection').elements.key.value=invite.get('key');
+  const linkForm=$('#inviteForm');
+  if (linkForm) linkForm.elements.invite.value=location.href;
   $('#config').showModal();
-  $('#connection').requestSubmit();
+  void connect(invite,true);
 }
 window.addEventListener('hashchange',render);
 document.addEventListener('visibilitychange',()=>{if (!document.hidden) void refresh();});
