@@ -185,3 +185,5 @@ nav button[aria-current="page"] span { color: var(--accent); font-weight: 850; }
 .quick-actions span { background: var(--bank-orange-soft); color: var(--bank-orange); border-radius: 15px; }
 .home-count, .home-link { color: var(--ink); }
 .home-link { text-decoration: underline; text-underline-offset: .2em; }
+
+.delete-actions { flex-wrap: wrap; }

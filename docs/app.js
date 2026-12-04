@@ -353,6 +353,7 @@ function openPurchase(card) {
   form.elements.firstMonth.value = shifted(dateForCard,shifted(dateForCard,0)<date ? 1 : 0).slice(0,7);
   $('#purchaseDue').textContent = 'Vence dia '+card.day+'. Escolha o mês da primeira fatura.';
   $('#purchaseError').textContent = '';
+  $('#purchaseTotal').textContent = '';
   $('#purchaseEditor').showModal();
 }
 $('#cardLimitForm')?.addEventListener('submit', async event => {
@@ -372,23 +373,29 @@ $('#cardLimitForm')?.addEventListener('submit', async event => {
   $('#cardLimitEditor').close();
   render();
 });
+$('#purchaseForm')?.addEventListener('input', event => {
+  const fields = event.currentTarget.elements;
+  const amount = parseCardAmount(fields.installmentAmount.value);
+  const total = Number(fields.parts.value);
+  $('#purchaseTotal').textContent = amount>0 && Number.isInteger(total) && total>=1 && total<=120
+    ? 'Total da compra: '+money(amount*total) : '';
+});
 $('#purchaseForm')?.addEventListener('submit', async event => {
   event.preventDefault();
   const fields = event.currentTarget.elements;
   const name = fields.description.value.trim();
-  const amount = parseCardAmount(fields.totalAmount.value);
+  const amount = parseCardAmount(fields.installmentAmount.value);
   const total = Number(fields.parts.value);
   const first = fields.firstMonth.value;
   const card = cardFor(cardId);
   if (!card || !name || !Number.isInteger(total) || total < 1 || total > 120 ||
-      !Number.isFinite(amount) || amount < total || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first)) {
+      !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first)) {
     $('#purchaseError').textContent = 'Confira descrição, valor, parcelas e mês da primeira fatura.';
     return;
   }
-  const base = Math.floor(amount/total);
-  const remainder = amount%total;
+  const seriesId = total>1 ? uniqueId() : null;
   const rows = Array.from({length:total},(_,i)=>({
-    id:uniqueId(),type:'debt',name,amount:base+(i<remainder?1:0),
+    id:uniqueId(),type:'debt',name,amount,...(seriesId ? {seriesId} : {}),
     date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id,cardName:card.name
   }));
   const button = $('#savePurchase');
@@ -644,7 +651,8 @@ $('#entry').addEventListener('submit',async event=>{
   }
   const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid'),...(edit?.cardId ? {cardId:edit.cardId,cardName:edit.cardName} : {})};
   const offsetCount = edit ? 1 : total-current+1;
-  const additions = Array.from({length:offsetCount},(_,offset)=>({...row,id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
+  const seriesId = edit?.seriesId ?? (offsetCount>1 ? row.id : null);
+  const additions = Array.from({length:offsetCount},(_,offset)=>({...row,...(seriesId ? {seriesId} : {}),id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
   if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions])) {
     month = row.date.slice(0,7);
     if (row.type==='debt') period = debtPeriod(row.date);
@@ -653,9 +661,67 @@ $('#entry').addEventListener('submit',async event=>{
     render();
   }
 });
-$('#remove').onclick = async () => {
-  if (edit && confirm('Excluir este lançamento?') && await save(data.rows.filter(row=>row.id!==edit.id))) $('#editor').close();
+function nextInstallments(row,rows) {
+  if (row.type!=='debt' || row.total<=row.current) return [];
+  const later = candidate => candidate.type==='debt' && candidate.current>row.current
+    && candidate.date>=row.date && !candidate.paid;
+  if (row.seriesId) return rows.filter(candidate=>candidate.seriesId===row.seriesId && later(candidate));
+
+  const importedKey = id => /^print-(\d+)-\d+$/.exec(id)?.[1];
+  const key = importedKey(row.id);
+  if (key) return rows.filter(candidate=>importedKey(candidate.id)===key && later(candidate));
+
+  // Older purchases were appended in order by one save. Stop at any gap or
+  // ambiguity rather than matching another recurring purchase by name alone.
+  const position = rows.findIndex(candidate=>candidate.id===row.id);
+  const successors = [];
+  for (let offset=1;position>=0 && row.current+offset<=row.total;offset++) {
+    const expectedDate = shifted(row.date,offset);
+    const matches = candidate => candidate && candidate.type===row.type && !candidate.seriesId
+      && !importedKey(candidate.id) && candidate.name===row.name && candidate.total===row.total
+      && candidate.cardId===row.cardId && candidate.current===row.current+offset
+      && candidate.date.slice(0,7)===expectedDate.slice(0,7)
+      && (candidate.date===expectedDate || candidate.date.slice(-2)===row.date.slice(-2))
+      && Math.abs(candidate.amount-row.amount)<=(row.cardId?1:0);
+    const candidate = rows[position+offset];
+    if (!matches(candidate) || rows.filter(matches).length!==1) break;
+    if (later(candidate)) successors.push(candidate);
+  }
+  return successors;
+}
+let deletion = null;
+$('#remove').onclick = () => {
+  const item = data.rows.find(row=>row.id===edit?.id);
+  if (!item) return;
+  const next = nextInstallments(item,data.rows);
+  deletion = {id:item.id,revision:data.revision,future:next.map(row=>row.id)};
+  $('#deleteSingle').textContent = item.total>1 ? 'Somente esta parcela' : 'Excluir este lançamento';
+  $('#deleteFuture').hidden = !next.length;
+  $('#deleteDescription').textContent = next.length
+    ? item.name+' · Parcela '+item.current+'/'+item.total+'. Tu pode incluir '+next.length+' seguinte(s) em aberto.'
+    : 'Excluir “'+item.name+'”?';
+  $('#deleteError').textContent = '';
+  $('#deleteEditor').showModal();
 };
+async function deleteSelected(includeFuture) {
+  if (!deletion || busy) return;
+  const error = $('#deleteError');
+  if (deletion.revision!==data.revision || !data.rows.some(row=>row.id===deletion.id)) {
+    error.textContent = 'Os lançamentos mudaram. Feche e abra a exclusão de novo.';
+    return;
+  }
+  const ids = new Set([deletion.id,...(includeFuture ? deletion.future : [])]);
+  if (!await save(data.rows.filter(row=>!ids.has(row.id)))) {
+    error.textContent = $('#notice').textContent || 'Não consegui excluir. Tente novamente.';
+    return;
+  }
+  deletion = null;
+  $('#deleteEditor').close();
+  $('#editor').close();
+  message(ids.size>1 ? ids.size+' parcelas excluídas.' : 'Lançamento excluído.');
+}
+$('#deleteSingle')?.addEventListener('click',()=>void deleteSelected(false));
+$('#deleteFuture')?.addEventListener('click',()=>void deleteSelected(true));
 document.querySelectorAll('.close').forEach(button=>button.onclick=()=>button.closest('dialog').close());
 $('#prev').onclick=()=>{month=shifted(month+'-01',-1).slice(0,7);render();};
 $('#next').onclick=()=>{month=shifted(month+'-01',1).slice(0,7);render();};
@@ -783,7 +849,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=17',location.href);
+  const url=new URL('./?v=18',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
