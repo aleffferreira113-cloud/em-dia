@@ -33,5 +33,6 @@
 <form id="connection"><label>URL do Google Apps Script <input name="endpoint" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label>Chave de acesso <input name="key" type="password" autocomplete="off" required></label><div class="actions"><button class="primary">Conectar</button></div></form>
 <div id="connectionStatus" role="status"></div>
 <div class="tools"><button id="shareLink">Copiar link de acesso</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
+<details class="paste-backup"><summary>Colar backup</summary><form id="pasteBackup"><label>Conteúdo JSON<textarea name="backup" rows="3" required></textarea></label><button class="primary">Importar backup</button></form></details>
 </dialog>
 </body></html>

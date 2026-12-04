@@ -253,19 +253,35 @@ function validRows(rows) {
       Number.isSafeInteger(row.amount) && row.amount>0 && /^\d{4}-\d{2}-\d{2}$/.test(row.date) &&
       Number.isInteger(row.current) && Number.isInteger(row.total) && row.current>=1 && row.current<=row.total && row.total<=120 && typeof row.paid==='boolean');
 }
+async function importBackup(text) {
+  const incoming = JSON.parse(text).rows;
+  if (!validRows(incoming)) throw new Error('Arquivo de dados inválido.');
+  const ids = new Set(data.rows.map(row=>row.id));
+  const additions = incoming.filter(row=>!ids.has(row.id));
+  if (additions.length && !await save([...data.rows,...additions])) {
+    syncStatus('Não foi possível salvar a importação.');
+    return false;
+  }
+  if (additions.some(row=>row.date.startsWith('2026-12'))) {
+    month='2026-12';
+    render();
+  }
+  syncStatus(additions.length+' lançamentos importados.');
+  return true;
+}
 $('#import').onchange=async event=>{
   try {
     const file=event.currentTarget.files[0];
-    if (!file) return;
-    const incoming=JSON.parse(await file.text()).rows;
-    if (!validRows(incoming)) throw new Error('Arquivo de dados inválido.');
-    const ids=new Set(data.rows.map(row=>row.id));
-    const additions=incoming.filter(row=>!ids.has(row.id));
-    if (additions.length && !await save([...data.rows,...additions])) return syncStatus('Não foi possível salvar a importação.');
-    if (additions.some(row=>row.date.startsWith('2026-12'))) {month='2026-12';render();}
-    syncStatus(additions.length+' lançamentos importados.');
+    if (file) await importBackup(await file.text());
   } catch(error) {syncStatus(error.message);}
   finally {$('#import').value='';}
+};
+$('#pasteBackup').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  try {
+    if (await importBackup(form.elements.backup.value)) form.reset();
+  } catch(error) {syncStatus(error.message);}
 };
 const invite=new URLSearchParams(location.hash.slice(1));
 if (invite.has('endpoint') && invite.has('key')) {
