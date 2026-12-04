@@ -19,7 +19,7 @@ const incomeTypes = {
 const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
-let limits, customCards, investments, banks, transfers;
+let limits, customCards, investments, banks, transfers, incomeCredits;
 let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
@@ -43,18 +43,58 @@ function applySyncedData(next) {
   ({banks,transfers,investments,limits,customCards}=details ?? {
     banks:[],transfers:[],investments:[],limits:{},customCards:[]
   });
+  incomeCredits = details?.incomeCredits ?? {};
 }
 applySyncedData(data);
 
+function detailsMetadata(changes) {
+  const details = {banks,transfers,investments,limits,customCards,incomeCredits,...changes};
+  const record = {id:detailsRecordId,type:'debt',name:'Configurações sincronizadas',
+    date:'1900-01-01',amount:1,current:1,total:1,paid:true,details};
+  return [...metadata.filter(row=>row.id!==detailsRecordId),record];
+}
+function creditFor(id) {
+  return Object.hasOwn(incomeCredits,id) ? incomeCredits[id] : null;
+}
+function incomeBankChanges(rows,affectedIds,includeExisting) {
+  const credits = new Map(Object.entries(incomeCredits));
+  const differences = new Map();
+  let changed = false;
+  const adjust = (id,delta) => differences.set(id,(differences.get(id) ?? 0)+delta);
+
+  for (const id of affectedIds) {
+    const previous = data.rows.find(row=>row.id===id);
+    const row = rows.find(row=>row.id===id);
+    const credited = creditFor(id);
+    if (!credited && !includeExisting && previous?.paid && row?.paid &&
+        previous.destinationAccount===row.destinationAccount) continue;
+    const account = row?.paid && row.type==='income' && banks.find(bank=>bank.id===row.destinationAccount);
+    const next = account ? {account:account.id,amount:row.amount} : null;
+    if (credited?.account===next?.account && credited?.amount===next?.amount) continue;
+    changed = true;
+    if (credited) adjust(credited.account,-credited.amount);
+    if (next) {
+      adjust(next.account,next.amount);
+      credits.set(id,next);
+    } else credits.delete(id);
+  }
+
+  if (!changed) return null;
+  const updatedAt = new Date().toISOString();
+  return {
+    banks:banks.map(bank=>{
+      const delta = differences.get(bank.id);
+      return delta ? {...bank,amount:bank.amount+delta,updatedAt} : bank;
+    }),
+    incomeCredits:Object.fromEntries(credits)
+  };
+}
 async function updateDetails(changes) {
   if (!connection) throw Error('Conecte com o link compartilhado para salvar e sincronizar.');
   if (busy) throw Error('Aguarde a sincronização e tente novamente.');
   busy = true;
   try {
-    const details = {banks,transfers,investments,limits,customCards,...changes};
-    const record = {id:detailsRecordId,type:'debt',name:'Configurações sincronizadas',
-      date:'1900-01-01',amount:1,current:1,total:1,paid:true,details};
-    const rows = [...data.rows,...metadata.filter(row=>row.id!==detailsRecordId),record];
+    const rows = [...data.rows,...detailsMetadata(changes)];
     const result = await api(connection,{action:'save',revision:data.revision,rows});
     if (result.conflict) {
       await setData(result.data);
@@ -591,14 +631,17 @@ async function readRemote(target, onRetry) {
     return await api(target,{action:'read'});
   }
 }
-async function save(rows) {
+async function save(rows,{incomeIds=[],includeExisting=false}={}) {
   if (busy) return false;
   busy = true;
   try {
+    const changes = incomeIds.length ? incomeBankChanges(rows,incomeIds,includeExisting) : null;
+    if (changes && !connection) throw Error('Conecte com o link compartilhado para atualizar o saldo.');
+    const rowsToSave = [...rows,...(changes ? detailsMetadata(changes) : metadata)];
     if (!connection) {
-      await setData({rows:[...rows,...metadata],revision:0});
+      await setData({rows:rowsToSave,revision:0});
     } else {
-      const result = await api(connection,{action:'save',revision:data.revision,rows:[...rows,...metadata]});
+      const result = await api(connection,{action:'save',revision:data.revision,rows:rowsToSave});
       if (result.conflict) {
         await setData(result.data);
         throw new Error('O outro celular atualizou as contas. Revise e salve sua alteração de novo.');
@@ -645,6 +688,9 @@ function setIncomeFields(form,row) {
   form.elements.destinationAccount.innerHTML = '<option value="">Sem conta vinculada</option>'+accounts.join('');
   form.elements.destinationAccount.value = row?.destinationAccount || '';
   $('#incomeBankHint').hidden = accounts.length>0;
+  $('#incomeCreditError').textContent = '';
+  $('#creditExistingIncome').hidden = !row?.paid || !!creditFor(row.id)
+    || !banks.some(bank=>bank.id===row.destinationAccount);
 }
 function openEditor(row, type) {
   const form = $('#entry');
@@ -664,6 +710,16 @@ function openEditor(row, type) {
   form.elements.paid.checked = !!row?.paid;
   $('#editor').showModal();
 }
+$('#creditExistingIncome')?.addEventListener('click',async ()=>{
+  const row = data.rows.find(item=>item.id===edit?.id);
+  if (!row?.paid || creditFor(row.id) || !banks.some(bank=>bank.id===row.destinationAccount)) return;
+  if (!await save(data.rows,{incomeIds:[row.id],includeExisting:true})) {
+    $('#incomeCreditError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente de novo.';
+    return;
+  }
+  $('#editor').close();
+  message('Valor somado ao saldo da conta.');
+});
 $('#entry').addEventListener('submit',async event=>{
   event.preventDefault();
   const form = event.currentTarget;
@@ -694,7 +750,8 @@ $('#entry').addEventListener('submit',async event=>{
   const offsetCount = edit ? 1 : total-current+1;
   const seriesId = edit?.seriesId ?? (offsetCount>1 ? row.id : null);
   const additions = Array.from({length:offsetCount},(_,offset)=>({...row,...(seriesId ? {seriesId} : {}),id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
-  if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions])) {
+  if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions],
+    {incomeIds:row.type==='income' ? [row.id] : []})) {
     month = row.date.slice(0,7);
     if (row.type==='debt') period = debtPeriod(row.date);
     if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'ganhos';
@@ -752,7 +809,7 @@ async function deleteSelected(includeFuture) {
     return;
   }
   const ids = new Set([deletion.id,...(includeFuture ? deletion.future : [])]);
-  if (!await save(data.rows.filter(row=>!ids.has(row.id)))) {
+  if (!await save(data.rows.filter(row=>!ids.has(row.id)),{incomeIds:[deletion.id]})) {
     error.textContent = $('#notice').textContent || 'Não consegui excluir. Tente novamente.';
     return;
   }
@@ -795,7 +852,7 @@ $('#view').onclick=event=>{
     const row = data.rows.find(row=>row.id===editId);
     if (row) openEditor(row,row.type);
   }
-  if (toggle) void save(data.rows.map(row=>row.id===toggle ? {...row,paid:!row.paid} : row));
+  if (toggle) void save(data.rows.map(row=>row.id===toggle ? {...row,paid:!row.paid} : row),{incomeIds:[toggle]});
   if (nextPeriod) {period=nextPeriod;render();}
 };
 function updateConfig() {
@@ -890,7 +947,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=19',location.href);
+  const url=new URL('./?v=20',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
