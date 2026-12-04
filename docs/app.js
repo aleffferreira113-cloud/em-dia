@@ -5,15 +5,17 @@ const backup = 'em-dia-connection-v1';
 const bankStorage = 'em-dia-bank-balances-v1';
 const investmentsStorage = 'em-dia-investments-v1';
 const limitStorage = 'em-dia-card-limits-v1';
-const cards = [
+const customCardStorage = 'em-dia-custom-cards-v1';
+const defaultCards = [
   {id:'nubank',name:'Nubank',day:'23'},
   {id:'banrisul',name:'Banrisul',day:'23'},
   {id:'itau',name:'Itaú',day:'20'}
 ];
-const cardFor = id => cards.find(card => card.id === id);
+const cardFor = id => [...defaultCards,...customCards].find(card => card.id === id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
 let limits = read(limitStorage, {});
+let customCards = read(customCardStorage, []);
 let investments = read(investmentsStorage, []);
 let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
@@ -56,8 +58,8 @@ function list(rows) {
     const action = row.paid ? 'Desfazer baixa' : row.type==='income' ? 'Marcar recebido' : 'Marcar pago';
     const status = row.paid ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
     const part = row.total>1 ? ' · Parcela '+row.current+'/'+row.total : '';
-    const card = cardFor(row.cardId);
-    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+(card?' · '+card.name:'')+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
+    const cardName = cardFor(row.cardId)?.name ?? row.cardName;
+    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+(cardName?' · '+escape(cardName):'')+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
   }).join('') || empty('Nenhum lançamento aqui.'))+'</div>';
 }
 function alerts(rows, message) {
@@ -241,21 +243,21 @@ $('#removeInvestment')?.addEventListener('click',()=>{
   } catch {$('#investmentError').textContent = 'Não consegui salvar neste aparelho.';}
 });
 function renderCards() {
-  const content = cards.map(card => {
+  const content = [...defaultCards,...customCards].map(card => {
     const open = data.rows.filter(row => row.cardId === card.id && !row.paid);
     const used = sum(open);
     const invoice = sum(open.filter(row => row.date.startsWith(month+'-')));
-    const limit = limits[card.id];
+    const limit = limits[card.id] ?? card.limit;
     const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
     const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
-    return '<article class="panel credit-card"><div class="section-head"><div><h2>'+card.name+'</h2><small>Vencimento dia '+card.day+'</small></div>'
+    return '<article class="panel credit-card"><div class="section-head"><div><h2>'+escape(card.name)+'</h2><small>Vencimento dia '+card.day+'</small></div>'
       +'<button data-card-limit="'+card.id+'" class="card-secondary">Editar limite</button></div>'
       +'<dl class="credit-metrics"><div><dt>Limite total</dt><dd>'+amount+'</dd></div><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
       +'<div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Fatura em aberto no mês</dt><dd>'+money(invoice)+'</dd></div></dl>'
       +'<button class="primary" data-card-purchase="'+card.id+'">+ Lançar compra</button></article>';
   });
-  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2></div><div class="credit-grid">'+content.join('')+'</div>'
-    +'<p class="note">Os limites ficam neste aparelho. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
+  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
+    +'<p class="note">Os cartões adicionados e os limites ficam neste aparelho. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
 }
 function parseCardAmount(value) {
   const input = value.trim();
@@ -263,9 +265,37 @@ function parseCardAmount(value) {
   const amount = Math.round(Number(input.replace(/\./g,'').replace(',','.'))*100);
   return Number.isSafeInteger(amount) && amount <= 100000000000 ? amount : NaN;
 }
+function openAddCard() {
+  $('#addCardForm').reset();
+  $('#addCardError').textContent = '';
+  $('#addCardEditor').showModal();
+}
+$('#addCardForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const name = fields.cardName.value.trim();
+  const day = Number(fields.dueDay.value);
+  const raw = fields.cardLimit.value.trim();
+  const limit = raw ? parseCardAmount(raw) : null;
+  const error = $('#addCardError');
+  if (!name || name.length>45 || !Number.isInteger(day) || day<1 || day>31 || (raw && !Number.isFinite(limit))) {
+    error.textContent = 'Confira o nome, o limite e o dia de vencimento, de 1 a 31.';
+    return;
+  }
+  const next = [...customCards,{id:uniqueId(),name,day:String(day).padStart(2,'0'),limit}];
+  try {
+    localStorage.setItem(customCardStorage,JSON.stringify(next));
+  } catch {
+    error.textContent = 'Não consegui salvar neste aparelho.';
+    return;
+  }
+  customCards = next;
+  $('#addCardEditor').close();
+  render();
+});
 function openCardLimit(card) {
   cardId = card.id;
-  const value = limits[card.id];
+  const value = limits[card.id] ?? card.limit;
   $('#limitTitle').textContent = 'Limite · '+card.name;
   $('#cardLimitForm').elements.limit.value = Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
   $('#limitError').textContent = '';
@@ -277,8 +307,9 @@ function openPurchase(card) {
   form.reset();
   $('#purchaseTitle').textContent = 'Nova compra · '+card.name;
   const date = today();
-  const due = date.slice(0,7)+'-'+card.day;
-  form.elements.firstMonth.value = (due < date ? shifted(due,1) : due).slice(0,7);
+  const billingMonth = date.slice(0,7);
+  const dateForCard = billingMonth+'-'+card.day;
+  form.elements.firstMonth.value = shifted(dateForCard,shifted(dateForCard,0)<date ? 1 : 0).slice(0,7);
   $('#purchaseDue').textContent = 'Vence dia '+card.day+'. Escolha o mês da primeira fatura.';
   $('#purchaseError').textContent = '';
   $('#purchaseEditor').showModal();
@@ -318,7 +349,7 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
   const remainder = amount%total;
   const rows = Array.from({length:total},(_,i)=>({
     id:uniqueId(),type:'debt',name,amount:base+(i<remainder?1:0),
-    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id
+    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id,cardName:card.name
   }));
   const button = $('#savePurchase');
   if (button.disabled) return;
@@ -329,7 +360,7 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
       return;
     }
     month = first;
-    period = card.day;
+    period = debtPeriod(rows[0].date);
     $('#purchaseEditor').close();
     location.hash = 'dividas';
     render();
@@ -494,7 +525,7 @@ $('#entry').addEventListener('submit',async event=>{
     alert('Confira a descrição, o valor e o número das parcelas.');
     return;
   }
-  const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid'),...(cardFor(edit?.cardId) ? {cardId:edit.cardId} : {})};
+  const row = {id:edit?.id || uniqueId(),type:form.dataset.type,name:values.get('name').trim(),amount,date:values.get('date'),current,total,paid:values.has('paid'),...(edit?.cardId ? {cardId:edit.cardId,cardName:edit.cardName} : {})};
   const offsetCount = edit ? 1 : total-current+1;
   const additions = Array.from({length:offsetCount},(_,offset)=>({...row,id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
   if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions])) {
@@ -517,6 +548,7 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
   if (button.hasAttribute('data-cdi-calculator')) { openCdiCalculator(); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
     openInvestment(button.dataset.investment);
@@ -630,7 +662,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=10',location.href);
+  const url=new URL('./?v=11',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link copiado. Envie apenas para quem pode acessar e editar as contas.');}
   catch {prompt('Copie o link de acesso',url.href);}
