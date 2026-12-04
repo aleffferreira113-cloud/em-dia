@@ -276,13 +276,13 @@ $('#import').onchange=async event=>{
   } catch(error) {syncStatus(error.message);}
   finally {$('#import').value='';}
 };
-$('#pasteBackup').onsubmit=async event=>{
+$('#pasteBackup')?.addEventListener('submit',async event=>{
   event.preventDefault();
   const form=event.currentTarget;
   try {
     if (await importBackup(form.elements.backup.value)) form.reset();
   } catch(error) {syncStatus(error.message);}
-};
+});
 const invite=new URLSearchParams(location.hash.slice(1));
 if (invite.has('endpoint') && invite.has('key')) {
   history.replaceState(null,'','#inicio');
