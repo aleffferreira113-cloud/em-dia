@@ -9,7 +9,7 @@ let photoLibrary;
 function loadPhotoLibrary() {
   if (!photoLibrary) photoLibrary = new Promise((resolve,reject)=>{
     const script = document.createElement('script');
-    script.src = 'vendor/tesseract/tesseract.min.js?v=28';
+    script.src = 'vendor/tesseract/tesseract.min.js?v=29';
     script.onload = resolve;
     script.onerror = ()=>{photoLibrary=null;script.remove();reject(Error('Não consegui carregar a leitura de imagens.'));};
     document.head.append(script);
@@ -100,12 +100,13 @@ function printBalance(text) {
 
 const printMonths = 'jan fev mar abr mai jun jul ago set out nov dez'.split(' ');
 function printDate(line) {
-  const numeric = /\b(\d{1,2})[/.](\d{1,2})[/.](20\d{2})\b/.exec(line);
-  const named = /\b(\d{1,2})\s+(?:de\s+)?([a-zç]{3,9})\.?\s+(?:de\s+)?(20\d{2})\b/i.exec(line);
+  const numeric = /\b([\do]{1,2})[/.]([\do]{1,2})[/.](2[0o][\do]{2})\b/i.exec(line);
+  const named = /\b([\do]{1,2})\s+(?:de\s+)?([a-zç]{3,9})\.?\s+(?:de\s+)?(2[0o][\do]{2})\b/i.exec(line);
   const parsed = numeric ?? named;
   if (!parsed) return null;
-  const number = numeric ? Number(parsed[2]) : printMonths.indexOf(normalizeBrand(parsed[2]).slice(0,3))+1;
-  const date = parsed[3]+'-'+String(number).padStart(2,'0')+'-'+parsed[1].padStart(2,'0');
+  const digits = value=>value.replace(/o/gi,'0');
+  const number = numeric ? Number(digits(parsed[2])) : printMonths.indexOf(normalizeBrand(parsed[2]).slice(0,3))+1;
+  const date = digits(parsed[3])+'-'+String(number).padStart(2,'0')+'-'+digits(parsed[1]).padStart(2,'0');
   return number && validPrintDate(date) ? {date,raw:parsed[0]} : null;
 }
 function validPrintDate(date) {
