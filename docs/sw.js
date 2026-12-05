@@ -1,15 +1,17 @@
-const cacheName = 'em-dia-assets-v27';
+const cacheName = 'em-dia-assets-v28';
 const appShell = './index.html';
 const assets = [
   appShell,
-  './style.css?v=27',
-  './app.js?v=27',
-  './manifest.webmanifest?v=27',
-  './icon.png?v=27',
+  './style.css?v=28',
+  './app.js?v=28',
+  './bank-import.js?v=28',
+  './vendor/tesseract/tesseract.min.js?v=28',
+  './manifest.webmanifest?v=28',
+  './icon.png?v=28',
   './icon.png',
   './icon-512.png',
-  './icon-512.png?v=27',
-  './banks/brands.png?v=27'
+  './icon-512.png?v=28',
+  './banks/brands.png?v=28'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>

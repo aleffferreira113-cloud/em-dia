@@ -1029,7 +1029,7 @@ $('#bankTransferForm')?.addEventListener('submit',async event=>{
     return bank;
   });
   // Keep movement records in the existing synced list so older clients preserve them.
-  const record = {from:from.name,to:to?.name ?? (description || (kind==='pix' ? 'Pix enviado' : 'Outra saída')),amount,date,
+  const record = {from:from.name,fromId:from.id,to:to?.name ?? (description || (kind==='pix' ? 'Pix enviado' : 'Outra saída')),amount,date,
     ...(outgoing ? {kind,description} : {})};
   $('#saveBankMovement').disabled = true;
   try {
@@ -1056,7 +1056,7 @@ $('#bankForm')?.addEventListener('submit', event => {
     $('#bankError').textContent = 'Informe o banco e um saldo válido, como 750,00 ou -50,00.';
     return;
   }
-  const entry = {id:bankId ?? uniqueId(),name,amount,updatedAt:new Date().toISOString(),appearance:savedBrand(form)};
+  const entry = {...banks.find(bank=>bank.id===bankId),id:bankId ?? uniqueId(),name,amount,updatedAt:new Date().toISOString(),appearance:savedBrand(form)};
   saveBanks(bankId ? banks.map(bank => bank.id === bankId ? entry : bank) : [...banks,entry]);
 });
 $('#removeBank')?.addEventListener('click', () => {
@@ -1455,7 +1455,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=27',location.href);
+  const url=new URL('./?v=28',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

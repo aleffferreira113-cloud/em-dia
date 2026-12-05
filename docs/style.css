@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=27") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=28") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -149,6 +149,9 @@ summary { color: var(--accent); cursor: pointer; }
   border-radius: 9px; background: var(--paper); overflow-wrap: anywhere;
 }
 .chat-match small { display: block; }
+#bankImportPreview fieldset { min-width: 0; margin: 10px 0; padding: 4px 9px 10px; border: 1px solid var(--line); border-radius: 12px; }
+#bankImportPreview .check { margin: 0; }
+#bankImportError { white-space: pre-line; }
 .bank-name { min-width: 0; }
 .bank-name small, .brand-preview small, #installmentHint { display: block; }
 .brand-preview {
