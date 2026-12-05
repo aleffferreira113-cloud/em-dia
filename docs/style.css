@@ -134,9 +134,21 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=26") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=27") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
+.bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.bank-movement-actions:empty { display: none; }
+.bank-debit { color: #a03144; }
+.debt-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.debt-actions button { padding-inline: 10px; font-size: .84rem; }
+.chat-reply { padding: 10px 12px; margin: 10px 0; border-radius: 14px 14px 14px 4px; background: var(--surface); }
+.chat-reply p { margin: 4px 0; }
+.chat-match {
+  display: block; width: 100%; margin-top: 6px; padding: 8px 10px; text-align: left;
+  border-radius: 9px; background: var(--paper); overflow-wrap: anywhere;
+}
+.chat-match small { display: block; }
 .bank-name { min-width: 0; }
 .bank-name small, .brand-preview small, #installmentHint { display: block; }
 .brand-preview {

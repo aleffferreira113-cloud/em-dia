@@ -192,7 +192,7 @@ function render() {
     $('#view').innerHTML = '<section class="home-overview" aria-label="Resumo do mês"><h2>Falta pagar</h2><strong>'+money(sum(due))+'</strong>'
       +'<p class="home-count">'+due.length+' '+(due.length===1?'conta em aberto':'contas em aberto')+'</p>'
       +'<div class="quick-actions" aria-label="Atalhos">'
-      +'<button data-add="debt"><span aria-hidden="true">＋</span>Nova dívida</button>'
+      +'<button data-debt-chat><span aria-hidden="true">✎</span>Lançar por chat</button>'
       +'<button data-add="income"><span aria-hidden="true">↙</span>Novo ganho</button>'
       +'<button '+(banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
       +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div>'
@@ -210,7 +210,7 @@ function render() {
   }
   if (page==='dividas') {
     const selected = debts.filter(row=>debtPeriod(row.date)===period);
-    $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><button data-add="debt" class="primary">+ Nova dívida</button></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
+    $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><div class="debt-actions"><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
     return;
   }
   $('#view').innerHTML = '<section><div class="section-head"><h2>Recebimentos</h2><button data-add="income" class="primary">+ Novo ganho</button></div><p class="summary">Recebido '+money(sum(incomes.filter(row=>row.paid)))+' · Previsto '+money(sum(incomes))+'</p>'+list(incomes)+'</section>';
@@ -640,15 +640,212 @@ function openPurchase(card) {
   const form = $('#purchaseForm');
   form.reset();
   $('#purchaseTitle').textContent = 'Nova compra · '+card.name;
-  const date = today();
-  const billingMonth = date.slice(0,7);
-  const dateForCard = billingMonth+'-'+card.day;
-  form.elements.firstMonth.value = shifted(dateForCard,shifted(dateForCard,0)<date ? 1 : 0).slice(0,7);
+  form.elements.firstMonth.value = nextDueDate(card.day,today()).slice(0,7);
   $('#purchaseDue').textContent = 'Vence dia '+card.day+'. Escolha o mês da primeira fatura.';
   $('#purchaseError').textContent = '';
   $('#purchaseTotal').textContent = '';
   $('#purchaseEditor').showModal();
 }
+function nextDueDate(day,date) {
+  const due = date.slice(0,7)+'-'+String(day).padStart(2,'0');
+  return shifted(due,shifted(due,0)<date ? 1 : 0);
+}
+function createDebtRows({name,date,amounts,card,paid=false}) {
+  const total = amounts.length;
+  const seriesId = total>1 ? uniqueId() : null;
+  return amounts.map((amount,i)=>({
+    id:uniqueId(),type:'debt',name,amount,...(seriesId ? {seriesId} : {}),
+    date:shifted(date,i),current:i+1,total,paid:paid && i===0,
+    ...(card ? {cardId:card.id,cardName:card.name} : {})
+  }));
+}
+const chatAmountPattern = /(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:[.,]\d{1,2}\b)?/gi;
+function parseChatAmount(value) {
+  const raw = value.replace(/^R\$\s*/i,'').trim();
+  return parseCardAmount(raw.includes(',') ? raw : raw.replace(/\.(\d{1,2})$/,',$1'));
+}
+function chatDate(day,monthNumber,year,date) {
+  if (!monthNumber) {
+    if (day<1 || day>31) throw Error('Informe um dia entre 1 e 31.');
+    return nextDueDate(day,date);
+  }
+  const monthKey = (year ?? date.slice(0,4))+'-'+monthNumber.padStart(2,'0');
+  const iso = monthKey+'-'+String(day).padStart(2,'0');
+  const parsed = new Date(iso+'T12:00:00Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10)!==iso) throw Error('Confira a data do vencimento.');
+  return iso;
+}
+function parseChatDebt(message,date,cards) {
+  let text = message.trim().replace(/^(?:adicionar|adiciona|lançar|lança|lancar|lanca|registrar|registra|comprei|nova dívida)\s+/i,'');
+  const explicitDate = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/.exec(text);
+  const namedDay = /\bdia\s+(\d{1,2})\b/i.exec(text);
+  const due = explicitDate ?? namedDay;
+  const requested = due ? chatDate(Number(due[1]),due[2],due[3],date) : null;
+  if (due) text = text.replace(due[0],' ');
+  const paid = /\bj[áa]\s+(?:paguei|pag[oa])\b/i.test(text);
+  const cash = /(?:^|\s)[àa]\s+vista\b/i.test(text);
+  text = text.replace(/\bj[áa]\s+(?:paguei|pag[oa])\b|(?:^|\s)[àa]\s+vista\b/gi,' ');
+  const installments = /\b(\d{1,3})\s*(?:x|vezes|parcelas?)\b(?:\s+de\b)?/i.exec(text);
+  const count = installments ? Number(installments[1]) : 1;
+  if (count<1 || count>120 || (cash && count>1)) throw Error('Confira se é à vista ou parcelado em até 120 vezes.');
+  const perInstallment = /\bde\s*$/i.test(installments?.[0] ?? '') || /\b(?:por parcela|cada parcela|cada)\b/i.test(text);
+  if (installments) text = text.replace(installments[0],' ');
+  text = text.replace(/\b(?:por parcela|cada parcela|cada)\b/gi,' ').trim();
+  const cardHint = Array.from(text.matchAll(/\s+(?:no|na|pelo|pela|com(?:\s+o)?|cart[ãa]o)\s+/gi)).at(-1);
+  let card;
+  if (cardHint) {
+    const name = normalizeBrand(text.slice(cardHint.index+cardHint[0].length).replace(/^cart[ãa]o\s+/i,''));
+    const exact = cards.filter(item=>normalizeBrand(item.name)===name);
+    const brand = brandFor(name).brand;
+    const matches = exact.length ? exact : cards.filter(item=>brand && brandFor(item.name).brand===brand);
+    const before = text.slice(0,cardHint.index);
+    if (matches.length===1 && /\d/.test(before)) {
+      card = matches[0];
+      text = before;
+    } else if (/\d/.test(before) || /cart[ãa]o/i.test(text.slice(cardHint.index))) {
+      throw Error(matches.length>1 ? 'Especifique o nome do cartão como ele aparece em Cartões.' : 'Não encontrei esse cartão. Confira o nome cadastrado em Cartões.');
+    }
+  }
+  const prices = Array.from(text.matchAll(chatAmountPattern));
+  const explicitPrices = prices.filter(item=>/^R\$|[.,]\d{1,2}$/i.test(item[0]));
+  if (explicitPrices.length>1 || /[-−]\s*(?:R\$\s*)?\d/.test(text)) throw Error('Informe um único valor positivo.');
+  const price = explicitPrices[0] ?? prices.at(-1);
+  const amount = price && parseChatAmount(price[0]);
+  if (!amount || !Number.isFinite(amount)) throw Error('Informe um valor, como R$ 120,00.');
+  const name = (text.slice(0,price.index)+' '+text.slice(price.index+price[0].length))
+    .replace(/(?:\b(?:de|em|por|total|valor|parcelado)\s*)+$/i,'').replace(/\s+/g,' ').trim()
+    .replace(/[:;,–-]+$/,'').trim();
+  if (!name || name.length>120) throw Error('Informe o nome da dívida, como “Internet R$ 89,90”.');
+  if (paid && (count>1 || card)) throw Error('Para dar baixa em parcelas, use “Marcar [nome] como paga” depois do lançamento.');
+  if (card && due && Number(due[1])!==Number(card.day)) throw Error(card.name+' vence dia '+card.day+'. Informe o dia do cartão para escolher a primeira fatura.');
+  if (!perInstallment && amount<count) throw Error('O valor total precisa cobrir pelo menos um centavo por parcela.');
+  const billing = card ? (requested ?? nextDueDate(card.day,date)).slice(0,7)+'-'+card.day : (requested ?? date);
+  const portion = Math.floor(amount/count);
+  const amounts = Array.from({length:count},(_,i)=>perInstallment ? amount : portion+(i<amount%count ? 1 : 0));
+  return {name,date:billing,amounts,card,paid};
+}
+function chatDebtCommand(message) {
+  const text = message.trim();
+  const command = /^(quais(?:\s+s[aã]o)?|listar?|ver|mostrar?|buscar?|procurar?|excluir?|apagar?|remover?|editar?|alterar?|mudar?|trocar?|marcar?|pagar?|reabrir?|reabre)(?:\s+|$)/i.exec(text);
+  if (!command) return null;
+  const verb = normalizeBrand(command[1]);
+  const action = /^(exclui|apaga|remove)/.test(verb) ? 'delete'
+    : /^(paga|marca|reabr)/.test(verb) ? 'payment'
+    : /^(edit|alter|mud|troc)/.test(verb) ? 'edit' : 'search';
+  let query = text.slice(command[0].length).replace(/^(?:a\s+|as\s+)?d[íi]vidas?(?:\s+(?:de|da|do))?(?:\s+|$)/i,'');
+  if (action==='delete') query = query.replace(/\s+(?:e\s+)?(?:as\s+)?(?:parcelas?\s+)?(?:futuras|pr[oó]ximas)\s*$/i,'');
+  const day = /\bdia\s+(\d{1,2})\b/i.exec(query);
+  if (day) query = query.replace(day[0],' ');
+  const scope = /\b(?:em aberto|n[ãa]o pagas?)\b/i.test(query) ? 'open' : /\bpagas?\b/i.test(query) ? 'paid' : '';
+  const paid = !/^reabr/.test(verb) && !/\b(?:n[ãa]o\s+pag[ao]|em\s+aberto)\b/i.test(query);
+  let change = null;
+  if (action==='edit') {
+    const match = /^(?:o\s+)?(nome|valor)(?:\s+d[aeo])?\s+(.+?)\s+para\s+(.+)$/i.exec(query);
+    if (match) {
+      query = match[2];
+      const value = match[3].trim();
+      if (normalizeBrand(match[1])==='nome') {
+        if (value.length>120) throw Error('O novo nome pode ter até 120 caracteres.');
+        change = {name:value};
+      } else {
+        const amount = parseChatAmount(value);
+        if (!Number.isFinite(amount) || amount<=0) throw Error('Informe um novo valor positivo, como R$ 120,00.');
+        change = {amount};
+      }
+    }
+  }
+  query = query.replace(/\s+(?:como\s+)?(?:n[ãa]o\s+)?pag[ao]s?\s*$/i,'')
+    .replace(/(?:^|\s)(?:em aberto|n[ãa]o pagas?|pagas?)\s*$/i,'').trim().replace(/^["“]|["”]$/g,'').trim();
+  return {action,query,day:day && Number(day[1]),scope:action==='search' ? scope : '',paid,change};
+}
+function chatResults(command,rows,activeMonth) {
+  const query = normalizeBrand(command.query);
+  return rows.filter(row=>row.type==='debt' && (!query || normalizeBrand(row.name).includes(query))
+    && (!command.day || Number(row.date.slice(-2))===command.day)
+    && (!command.scope || row.paid===(command.scope==='paid'))
+    && (query || row.date.startsWith(activeMonth+'-')))
+    .sort((a,b)=>Number(b.date.startsWith(activeMonth))-Number(a.date.startsWith(activeMonth))
+      || Number(a.paid)-Number(b.paid) || a.date.localeCompare(b.date));
+}
+let chatDraft = null;
+let chatAction = null;
+const debtChatForm = $('#debtChatForm');
+function resetDebtChatPreview() {
+  chatDraft = chatAction = null;
+  $('#debtChatPreview').hidden = true;
+  $('#saveDebtChat').hidden = true;
+  $('#debtChatError').textContent = '';
+}
+function openDebtChat() {
+  debtChatForm.reset();
+  resetDebtChatPreview();
+  $('#debtChat').showModal();
+}
+debtChatForm.addEventListener('input',resetDebtChatPreview);
+debtChatForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  resetDebtChatPreview();
+  const preview = $('#debtChatPreview');
+  const text = debtChatForm.elements.message.value;
+  try {
+    const command = chatDebtCommand(text);
+    if (command) {
+      if (!command.query && command.action!=='search') throw Error('Informe o nome da dívida que você quer alterar.');
+      const matches = chatResults(command,data.rows,month);
+      if (!matches.length) throw Error('Nenhuma dívida encontrada. Confira o nome ou o mês selecionado.');
+      chatAction = command;
+      const label = {search:'Abrir',edit:'Editar',delete:'Excluir',payment:command.paid?'Dar baixa':'Reabrir'}[command.action];
+      preview.innerHTML = '<p>'+matches.length+' '+(matches.length===1?'dívida encontrada':'dívidas encontradas')+'</p>'
+        +matches.slice(0,12).map(row=>'<button type="button" class="chat-match" data-chat-row="'+escape(row.id)+'"><strong>'
+          +escape(row.name)+' · '+money(row.amount)+'</strong><small>'+label+' · '+row.date.split('-').reverse().join('/')
+          +(row.total>1?' · '+row.current+'/'+row.total:'')+(row.paid?' · Paga':' · Em aberto')+'</small></button>').join('')
+        +(matches.length>12 ? '<p class="note">Mostrando 12 resultados. Inclua mais detalhes para refinar a busca.</p>' : '');
+    } else {
+      const draft = parseChatDebt(text,today(),[...defaultCards,...customCards]);
+      chatDraft = draft;
+      const {name,date,amounts,card,paid} = draft;
+      const range = Math.min(...amounts)===Math.max(...amounts) ? money(amounts[0])
+        : money(Math.min(...amounts))+' a '+money(Math.max(...amounts));
+      preview.innerHTML = '<strong>'+escape(name)+'</strong><p>'+amounts.length+'× de '+range+' · Total '+money(amounts.reduce((sum,amount)=>sum+amount,0))
+        +'</p><small>'+escape(card?.name ?? 'Sem cartão')+' · '+(amounts.length>1?'Primeira parcela ':'Vencimento ')
+        +shifted(date,0).split('-').reverse().join('/')+(paid?' · Paga':'')+'</small>';
+      $('#saveDebtChat').hidden = false;
+    }
+    preview.hidden = false;
+  } catch(error) { $('#debtChatError').textContent = error.message; }
+});
+$('#debtChatPreview').addEventListener('click',event=>{
+  const id = event.target.closest('[data-chat-row]')?.dataset.chatRow;
+  const row = data.rows.find(item=>item.id===id);
+  if (!row || !chatAction) return;
+  const {action,paid,change} = chatAction;
+  $('#debtChat').close();
+  openEditor(row,'debt');
+  const fields = $('#entry').elements;
+  if (change?.name) fields.name.value = change.name;
+  if (change?.amount) fields.amount.value = (change.amount/100).toFixed(2).replace('.',',');
+  if (action==='payment') fields.paid.checked = paid;
+  if (action==='delete') $('#remove').click();
+});
+$('#saveDebtChat').addEventListener('click',async event=>{
+  const button = event.currentTarget;
+  if (!chatDraft || busy || button.disabled) return;
+  const rows = createDebtRows(chatDraft);
+  button.disabled = true;
+  try {
+    if (!await save([...data.rows,...rows])) {
+      $('#debtChatError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente novamente.';
+      return;
+    }
+    month = rows[0].date.slice(0,7);
+    period = debtPeriod(rows[0].date);
+    $('#debtChat').close();
+    resetDebtChatPreview();
+    location.hash = 'dividas';
+    render();
+    message(rows.length===1 ? 'Dívida lançada.' : rows.length+' parcelas lançadas.');
+  } finally { button.disabled = false; }
+});
 $('#cardLimitForm')?.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -693,11 +890,7 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
     $('#purchaseError').textContent = 'Confira descrição, valor, parcelas e mês da primeira fatura.';
     return;
   }
-  const seriesId = total>1 ? uniqueId() : null;
-  const rows = Array.from({length:total},(_,i)=>({
-    id:uniqueId(),type:'debt',name,amount,...(seriesId ? {seriesId} : {}),
-    date:shifted(first+'-'+card.day,i),current:i+1,total,paid:false,cardId:card.id,cardName:card.name
-  }));
+  const rows = createDebtRows({name,date:first+'-'+card.day,amounts:Array(total).fill(amount),card});
   const button = $('#savePurchase');
   if (button.disabled) return;
   button.disabled = true;
@@ -724,15 +917,21 @@ function renderBanks() {
       +'</small></span></button><b>'+money(bank.amount)+'</b></div>';
   }).join('') || empty('Nenhuma conta cadastrada.');
   const total = banks.reduce((value, bank) => value + bank.amount, 0);
-  const history = [...transfers].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(transfer=>
-    '<div class="row"><div class="row-text"><span>'+escape(transfer.from)+' para '+escape(transfer.to)+'</span><small>'
-      +transfer.date.split('-').reverse().join('/')+'</small></div><b>'+money(transfer.amount)+'</b></div>'
-  ).join('') || empty('Nenhuma transferência registrada.');
+  const history = [...transfers].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(movement=>{
+    const outgoing = movement.kind==='pix' || movement.kind==='out';
+    const type = movement.kind==='pix' ? 'Pix enviado' : 'Outra saída';
+    const title = outgoing ? movement.description || type : movement.from+' → '+movement.to;
+    const account = outgoing ? movement.from+' · '+(movement.description ? type+' · ' : '') : 'Transferência entre contas · ';
+    return '<div class="row"><div class="row-text"><span>'+escape(title)+'</span><small>'+escape(account)
+      +escape(movement.date.split('-').reverse().join('/'))+'</small></div>'
+      +'<b class="'+(outgoing ? 'bank-debit' : '')+'">'+(outgoing ? '−' : '')+money(movement.amount)+'</b></div>';
+  }).join('') || empty('Nenhuma movimentação registrada.');
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
     +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, sincronizados pelo link compartilhado.</p></section>'
-    +'<section class="section"><div class="section-head"><h2>Transferências</h2>'
-    +(banks.length>=2 ? '<button class="primary" data-bank-transfer>Registrar transferência</button>' : '')
-    +'</div><div class="panel">'+history+'</div>'+(banks.length<2 ? '<p class="note">Cadastre duas contas para registrar uma transferência.</p>' : '')+'</section>';
+    +'<section class="section"><h2>Movimentações</h2><div class="bank-movement-actions">'
+    +(banks.length ? '<button class="primary" data-bank-out>+ Registrar saída</button>' : '')
+    +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer>Transferir entre contas</button>' : '')
+    +'</div><div class="panel">'+history+'</div></section>';
 }
 function openBankEditor(id) {
   const bank = banks.find(item => item.id === id);
@@ -761,12 +960,21 @@ function updateTransferBalances() {
   $('#transferToBalance').textContent = to ? 'Saldo: '+money(to.amount) : '';
   $('#useFullBankBalance').disabled = !from || from.amount<=0;
 }
-function openBankTransfer() {
+function openBankTransfer(outgoing = false) {
   const form = $('#bankTransferForm');
   form.reset();
-  const options = banks.map(bank=>'<option value="'+bank.id+'">'+escape(bank.name)+'</option>').join('');
+  form.dataset.outgoing = String(outgoing);
+  const options = banks.map(bank=>'<option value="'+escape(bank.id)+'">'+escape(bank.name)+'</option>').join('');
   form.elements.from.innerHTML = '<option value="">Selecione a origem</option>'+options;
   form.elements.to.innerHTML = '<option value="">Selecione o destino</option>'+options;
+  if (banks.length===1) form.elements.from.value = banks[0].id;
+  form.elements.to.required = !outgoing;
+  form.elements.to.disabled = outgoing;
+  $('#bankDestination').hidden = outgoing;
+  $('#bankMovementKind').hidden = !outgoing;
+  $('#bankMovementDescription').hidden = !outgoing;
+  $('#bankMovementTitle').textContent = outgoing ? 'Nova saída bancária' : 'Transferência entre contas';
+  $('#saveBankMovement').textContent = outgoing ? 'Registrar saída' : 'Registrar transferência';
   form.elements.date.value = today();
   form.elements.date.max = today();
   $('#bankTransferError').textContent = '';
@@ -797,34 +1005,45 @@ $('#useFullBankBalance')?.addEventListener('click',()=>{
 });
 $('#bankTransferForm')?.addEventListener('submit',async event=>{
   event.preventDefault();
-  const fields = event.currentTarget.elements;
-  const latest = {banks,transfers};
-  const from = latest.banks.find(bank=>bank.id===fields.from.value);
-  const to = latest.banks.find(bank=>bank.id===fields.to.value);
+  const form = event.currentTarget;
+  const fields = form.elements;
+  const outgoing = form.dataset.outgoing==='true';
+  const from = banks.find(bank=>bank.id===fields.from.value);
+  const to = outgoing ? null : banks.find(bank=>bank.id===fields.to.value);
   const amount = parseCardAmount(fields.amount.value);
   const date = fields.date.value;
+  const kind = fields.kind.value;
+  const description = fields.description.value.trim();
   const error = $('#bankTransferError');
-  if (!from || !to || from.id===to.id || !Number.isFinite(amount) || amount<=0 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) || date>today()) {
-    error.textContent = 'Escolha duas contas diferentes, um valor positivo e a data da transferência.';
+  if (!from || (!outgoing && (!to || from.id===to.id)) || !Number.isFinite(amount) || amount<=0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || date>today() ||
+      (outgoing && (!['pix','out'].includes(kind) || description.length>120))) {
+    error.textContent = outgoing ? 'Confira a conta, o tipo de saída, o valor e a data.'
+      : 'Escolha duas contas diferentes, um valor positivo e a data da transferência.';
     return;
   }
   const updatedAt = new Date().toISOString();
-  const next = latest.banks.map(bank=>{
+  const next = banks.map(bank=>{
     if (bank.id===from.id) return {...bank,amount:bank.amount-amount,updatedAt};
-    if (bank.id===to.id) return {...bank,amount:bank.amount+amount,updatedAt};
+    if (bank.id===to?.id) return {...bank,amount:bank.amount+amount,updatedAt};
     return bank;
   });
-  const record = {from:from.name,to:to.name,amount,date};
+  // Keep movement records in the existing synced list so older clients preserve them.
+  const record = {from:from.name,to:to?.name ?? (description || (kind==='pix' ? 'Pix enviado' : 'Outra saída')),amount,date,
+    ...(outgoing ? {kind,description} : {})};
+  $('#saveBankMovement').disabled = true;
   try {
-    await updateDetails({banks:next,transfers:[...latest.transfers,record]});
+    await updateDetails({banks:next,transfers:[...transfers,record]});
   } catch(failure) {
     error.textContent = failure.message || 'Não foi possível sincronizar.';
+    updateTransferBalances();
     return;
+  } finally {
+    $('#saveBankMovement').disabled = false;
   }
   $('#bankTransferEditor').close();
   render();
-  message('Transferência registrada. Os dois saldos foram atualizados.');
+  message(outgoing ? 'Saída registrada e descontada do saldo.' : 'Transferência registrada. Os dois saldos foram atualizados.');
 });
 $('#bankForm')?.addEventListener('submit', event => {
   event.preventDefault();
@@ -1120,6 +1339,8 @@ $('#view').onclick=event=>{
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
+  if (button.hasAttribute('data-bank-out')) { openBankTransfer(true); return; }
+  if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
   if (button.hasAttribute('data-refresh-cdi')) { void fetchCdiHistory(true); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
@@ -1234,7 +1455,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=26',location.href);
+  const url=new URL('./?v=27',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
