@@ -111,6 +111,47 @@ summary { color: var(--accent); cursor: pointer; }
 .credit-card { padding: 15px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
 .credit-card h2 { overflow-wrap: anywhere; }
 .credit-card .primary { width: 100%; }
+.credit-card.branded-card {
+  background: linear-gradient(145deg,color-mix(in srgb,var(--bank-color) 12%,white),#ffffffb8 65%);
+  border-color: color-mix(in srgb,var(--bank-color) 28%,var(--line));
+  box-shadow: inset 0 3px var(--bank-color), 0 6px 19px #2333560c;
+}
+.brand-heading, .brand-preview { display: flex; align-items: center; gap: 10px; }
+.brand-heading > div { min-width: 0; }
+.brand-heading h2 { font-size: 1.04rem; }
+.brand-badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: color-mix(in srgb,var(--bank-color) 11%,white);
+  border: 1px solid color-mix(in srgb,var(--bank-color) 24%,white);
+  color: var(--ink);
+  font-size: .78rem;
+  font-weight: 760;
+}
+.row-text .brand-badge { display: grid; }
+.brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
+.bank-mark { background: url("banks/brands.png?v=26") no-repeat; background-size: 500% 500%; }
+.bank-row { min-height: 65px; }
+.bank-row .row-text { min-height: 44px; }
+.bank-name { min-width: 0; }
+.bank-name small, .brand-preview small, #installmentHint { display: block; }
+.brand-preview {
+  margin-top: 12px;
+  padding: 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb,var(--bank-color) 8%,white);
+  overflow-wrap: anywhere;
+}
+[data-brand-editor] details { margin-top: 9px; }
+[data-brand-editor] summary { padding: 8px 0; font-size: .87rem; }
+.brand-actions { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.brand-actions input[type="color"] { width: 62px; padding: 5px; cursor: pointer; }
+[data-brand-remove] { margin-top: 6px; }
+#installmentHint { margin-top: 5px; font-weight: 400; }
 .credit-metrics { display: grid; gap: 12px 8px; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 12px 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .card-secondary { flex-shrink: 0; }
 .investment-actions { margin-bottom: 14px; }
@@ -225,6 +266,7 @@ header { border-color: #ffffff8f; }
 }
 @media (prefers-reduced-transparency: reduce) {
   body, .home-overview, .hero, .credit-card, dialog, nav, .panel { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .credit-card.branded-card { background: var(--paper); }
 }
 
 .redemption-summary { margin-top: 16px; padding: 15px 17px; border-radius: 18px; border: 1px solid #ffffffd9; background: #ffffffa6; }

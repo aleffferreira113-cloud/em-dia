@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5fc"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=25"><link rel="manifest" href="manifest.webmanifest?v=25"><link rel="apple-touch-icon" href="icon.png?v=25">
-<link rel="stylesheet" href="style.css?v=25"><title>Em Dia</title>
-<script src="app.js?v=25" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=26"><link rel="manifest" href="manifest.webmanifest?v=26"><link rel="apple-touch-icon" href="icon.png?v=26">
+<link rel="stylesheet" href="style.css?v=26"><title>Em Dia</title>
+<script src="app.js?v=26" defer></script>
 </head>
 <body>
 <div class="app">
@@ -36,6 +36,10 @@
 </div>
 <div class="fields" id="installments"><label>Parcela atual <input name="current" type="number" min="1" max="120" value="1" required></label><label>Total de parcelas <input name="total" type="number" min="1" max="120" value="1" required></label></div>
 <label class="check"><input name="paid" type="checkbox"><span id="paidLabel"></span></label>
+<label id="installmentScope" hidden>Aplicar mudança de nome ou valor a
+<select name="scope"><option value="open">Esta e as demais em aberto</option><option value="single">Somente esta parcela</option><option value="all">Todas, inclusive as pagas</option></select>
+<small id="installmentHint"></small></label>
+<p class="form-error" id="entryError" role="status"></p>
 <div class="actions"><button type="button" id="remove" class="danger">Excluir lançamento</button><button class="primary">Salvar</button></div>
 </form></dialog>
 <dialog id="deleteEditor">
@@ -48,6 +52,7 @@
 <div class="dialog-head"><h2>Saldo bancário</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
 <label>Banco ou conta <input name="bankName" required maxlength="60" placeholder="Ex.: Nubank"></label>
 <label>Saldo atual em reais <input name="bankAmount" type="text" inputmode="text" required placeholder="Ex.: 750,00"></label>
+<div data-brand-editor></div>
 <p id="bankError" role="status"></p>
 <div class="actions"><button type="button" id="removeBank" class="danger" hidden>Excluir conta</button><button class="primary">Salvar saldo</button></div>
 </form></dialog>
@@ -63,14 +68,16 @@
 <div class="dialog-head"><h2>Novo cartão</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
 <label>Nome do cartão <input name="cardName" required maxlength="45"></label>
 <div class="fields"><label>Dia do vencimento <input name="dueDay" type="number" min="1" max="31" required></label><label>Limite em reais <input name="cardLimit" inputmode="decimal" placeholder="Opcional"></label></div>
+<div data-brand-editor></div>
 <p class="form-error" id="addCardError" role="status"></p>
 <div class="actions"><button class="primary">Salvar cartão</button></div>
 </form></dialog>
 <dialog id="cardLimitEditor"><form id="cardLimitForm">
 <div class="dialog-head"><h2 id="limitTitle">Limite do cartão</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
-<label>Limite total em reais <input name="limit" inputmode="decimal" required placeholder="Ex.: 790,00"></label>
+<label>Limite total em reais <input name="limit" inputmode="decimal" placeholder="Opcional"></label>
+<div data-brand-editor></div>
 <p class="form-error" id="limitError" role="status"></p>
-<div class="actions"><button class="primary">Salvar limite</button></div>
+<div class="actions"><button class="primary">Salvar cartão</button></div>
 </form></dialog>
 <dialog id="purchaseEditor"><form id="purchaseForm">
 <div class="dialog-head"><h2 id="purchaseTitle">Nova compra</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>

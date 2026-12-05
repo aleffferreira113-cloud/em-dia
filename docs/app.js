@@ -19,7 +19,7 @@ const incomeTypes = {
 const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
-let limits, customCards, investments, banks, transfers, incomeCredits;
+let limits, customCards, investments, banks, transfers, incomeCredits, cardBrands;
 let investmentId = null;
 let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
@@ -28,6 +28,8 @@ let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:
 let period = '05';
 let page = '';
 let edit = null;
+let editingInstallments = [];
+let editRevision;
 let busy = false;
 let syncState = connection ? 'Conectando…' : 'Neste aparelho';
 // The deployed storage API preserves extra fields on records. Use reserved
@@ -44,11 +46,12 @@ function applySyncedData(next) {
     banks:[],transfers:[],investments:[],limits:{},customCards:[]
   });
   incomeCredits = details?.incomeCredits ?? {};
+  cardBrands = details?.cardBrands ?? {};
 }
 applySyncedData(data);
 
 function detailsMetadata(changes) {
-  const details = {banks,transfers,investments,limits,customCards,incomeCredits,...changes};
+  const details = {banks,transfers,investments,limits,customCards,incomeCredits,cardBrands,...changes};
   const record = {id:detailsRecordId,type:'debt',name:'Configurações sincronizadas',
     date:'1900-01-01',amount:1,current:1,total:1,paid:true,details};
   return [...metadata.filter(row=>row.id!==detailsRecordId),record];
@@ -440,6 +443,134 @@ $('#removeInvestment')?.addEventListener('click',async ()=>{
     $('#investmentEditor').close();
   } catch(error) {$('#investmentError').textContent = error.message || 'Não foi possível sincronizar.';}
 });
+// Tile order in banks/brands.png. Sources: rzmt/logos-bancos-br (Open Finance and bank sites).
+const bankBrands = [
+  ['nubank','Nubank','#820ad1',['nu']],
+  ['itau','Itaú','#ef7300',['itau']],
+  ['banrisul','Banrisul','#005bac',[]],
+  ['bb','Banco do Brasil','#2856cf',['bb','banco do brasil']],
+  ['caixa','Caixa','#0075b9',['cef','caixa economica']],
+  ['bradesco','Bradesco','#c81950',[]],
+  ['santander','Santander','#d80613',[]],
+  ['inter','Inter','#ed6900',['banco inter']],
+  ['picpay','PicPay','#0a9564',['pic pay']],
+  ['mercadopago','Mercado Pago','#007de0',['mp','mercado pago']],
+  ['c6','C6 Bank','#363637',['c6']],
+  ['btg','BTG Pactual','#185ba8',['btg']],
+  ['sicredi','Sicredi','#458724',[]],
+  ['sicoob','Sicoob','#007b77',[]],
+  ['neon','Neon','#007ead',[]],
+  ['pagbank','PagBank','#957c00',['pagseguro','pag bank']],
+  ['bmg','BMG','#eb6608',['banco bmg']],
+  ['safra','Safra','#14254f',[]],
+  ['brb','BRB','#075abb',['banco de brasilia']],
+  ['sofisa','Sofisa','#267964',[]],
+  ['infinitepay','InfinitePay','#548700',['infinite pay','cloudwalk']]
+].map(([id,label,color,aliases],tile)=>({id,label,color,aliases,tile}));
+const normalizeBrand = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const validBrandColor = value => typeof value==='string' && /^#[\da-f]{6}$/i.test(value);
+const validBrandLogo = value => typeof value==='string' && value.length<=5000
+  && /^data:image\/(?:webp|jpeg|png);base64,[a-z0-9+/]+={0,2}$/i.test(value);
+function brandFor(name,appearance) {
+  const words = ' '+normalizeBrand(name)+' ';
+  const brand = bankBrands.find(item=>item.id===appearance?.institution)
+    ?? bankBrands.find(item=>[item.label,...item.aliases].some(alias=>words.includes(' '+normalizeBrand(alias)+' ')));
+  const customLogo = validBrandLogo(appearance?.logo) ? appearance.logo : '';
+  const initials = String(name).trim().split(/\s+/).slice(0,2).map(word=>[...word][0] ?? '').join('').toUpperCase() || '–';
+  return {brand,customLogo,initials,color:validBrandColor(appearance?.color) ? appearance.color : brand?.color ?? '#515fb2'};
+}
+function brandBadge({brand,customLogo,initials}) {
+  const tile = brand?.tile;
+  const mark = customLogo ? '<img src="'+customLogo+'" alt="">'
+    : brand ? '<span class="bank-mark" style="background-position:'+(tile%5*25)+'% '+(Math.floor(tile/5)*25)+'%"></span>'
+    : escape(initials);
+  return '<span class="brand-badge" aria-hidden="true">'+mark+'</span>';
+}
+async function prepareBrandImage(file) {
+  if (!/^image\/(?:png|jpeg|webp)$/.test(file.type) || file.size>5000000) {
+    throw Error('Escolha uma imagem PNG, JPG ou WebP de até 5 MB.');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const picture = new Image();
+    picture.src = url;
+    await picture.decode();
+    if (picture.naturalWidth * picture.naturalHeight > 25000000) throw Error('A imagem é muito grande.');
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    for (const size of [64,48,32]) {
+      canvas.width = canvas.height = size;
+      const scale = size / Math.max(picture.naturalWidth,picture.naturalHeight);
+      const width = picture.naturalWidth * scale;
+      const height = picture.naturalHeight * scale;
+      context.drawImage(picture,(size-width)/2,(size-height)/2,width,height);
+      const logo = canvas.toDataURL('image/webp',.8);
+      if (validBrandLogo(logo)) return logo;
+    }
+    throw Error('Escolha uma imagem mais simples para o logotipo.');
+  } finally { URL.revokeObjectURL(url); }
+}
+function openBrandEditor(form,getName,appearance) {
+  const root = form.querySelector('[data-brand-editor]');
+  root.innerHTML = '<div class="brand-preview" aria-live="polite"></div><details>'
+    +'<summary>Personalizar banco e aparência</summary>'
+    +'<label>Instituição <select name="institution"><option value="">Reconhecer pelo nome</option>'
+    +bankBrands.map(item=>'<option value="'+item.id+'">'+item.label+'</option>').join('')+'</select></label>'
+    +'<div class="brand-actions"><label>Cor <input type="color" name="brandColor" aria-label="Cor personalizada"></label>'
+    +'<button type="button" class="card-secondary" data-brand-reset>Cor automática</button></div>'
+    +'<label>Imagem do logotipo <input type="file" name="brandLogo" accept="image/png,image/jpeg,image/webp"></label>'
+    +'<button type="button" class="card-secondary" data-brand-remove>Remover imagem personalizada</button>'
+    +'<p class="form-error" role="status"></p></details>';
+  const {institution,brandColor,brandLogo} = form.elements;
+  const remove = root.querySelector('[data-brand-remove]');
+  const status = root.querySelector('.form-error');
+  let logo = validBrandLogo(appearance?.logo) ? appearance.logo : '';
+  let color = validBrandColor(appearance?.color) ? appearance.color : '';
+  institution.value = bankBrands.some(item=>item.id===appearance?.institution) ? appearance.institution : '';
+  const readAppearance = ()=>({institution:institution.value,color,logo});
+  root.readAppearance = readAppearance;
+  const updatePreview = ()=>{
+    const name = getName().trim();
+    const info = brandFor(name,readAppearance());
+    const preview = root.querySelector('.brand-preview');
+    preview.style.setProperty('--bank-color',info.color);
+    preview.innerHTML = brandBadge(info)+'<div><strong>'+escape(name || 'Aparência')+'</strong><small>'
+      +escape(info.brand?.label ?? 'Personalize sua conta ou cartão')+'</small></div>';
+    brandColor.value = info.color;
+    remove.hidden = !logo;
+  };
+  form.oninput = event=>{
+    if (event.target===brandColor) color = brandColor.value;
+    if (event.target!==brandLogo) updatePreview();
+  };
+  institution.onchange = updatePreview;
+  root.querySelector('[data-brand-reset]').onclick = ()=>{color=''; updatePreview();};
+  remove.onclick = ()=>{logo=''; brandLogo.value=''; updatePreview();};
+  brandLogo.onchange = async ()=>{
+    const file = brandLogo.files[0];
+    if (!file) return;
+    brandLogo.setCustomValidity('Aguarde o preparo da imagem.');
+    status.textContent = '';
+    try {
+      const image = await prepareBrandImage(file);
+      if (brandLogo.files[0]===file) logo = image;
+    } catch(error) {
+      if (brandLogo.files[0]===file) status.textContent = error.message || 'Não foi possível abrir essa imagem.';
+    } finally {
+      if (brandLogo.files[0]===file) {
+        brandLogo.value = '';
+        brandLogo.setCustomValidity('');
+        updatePreview();
+      }
+    }
+  };
+  updatePreview();
+}
+function savedBrand(form) {
+  const value = form.querySelector('[data-brand-editor]').readAppearance();
+  return value.institution || value.color || value.logo ? value : undefined;
+}
 function renderCards() {
   const content = [...defaultCards,...customCards].map(card => {
     const open = data.rows.filter(row => cardFor(row.cardId)?.id === card.id && !row.paid);
@@ -448,8 +579,9 @@ function renderCards() {
     const limit = limits[card.id] ?? card.limit;
     const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
     const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
-    return '<article class="panel credit-card"><div class="section-head"><div><h2>'+escape(card.name)+'</h2><small>Vencimento dia '+card.day+'</small></div>'
-      +'<button data-card-limit="'+card.id+'" class="card-secondary">Editar limite</button></div>'
+    const info = brandFor(card.name,cardBrands[card.id]);
+    return '<article class="panel credit-card branded-card" style="--bank-color:'+info.color+'"><div class="section-head"><div class="brand-heading">'+brandBadge(info)+'<div><h2>'+escape(card.name)+'</h2><small>Vence dia '+card.day+'</small></div></div>'
+      +'<button data-card-limit="'+card.id+'" class="card-secondary">Editar</button></div>'
       +'<dl class="credit-metrics"><div><dt>Limite total</dt><dd>'+amount+'</dd></div><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
       +'<div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Fatura em aberto no mês</dt><dd>'+money(invoice)+'</dd></div></dl>'
       +'<button class="primary" data-card-purchase="'+card.id+'">+ Lançar compra</button></article>';
@@ -464,7 +596,9 @@ function parseCardAmount(value) {
   return Number.isSafeInteger(amount) && amount <= 100000000000 ? amount : NaN;
 }
 function openAddCard() {
-  $('#addCardForm').reset();
+  const form = $('#addCardForm');
+  form.reset();
+  openBrandEditor(form,()=>form.elements.cardName.value);
   $('#addCardError').textContent = '';
   $('#addCardEditor').showModal();
 }
@@ -482,7 +616,8 @@ $('#addCardForm')?.addEventListener('submit',async event=>{
   }
   const next = [...customCards,{id:uniqueId(),name,day:String(day).padStart(2,'0'),limit}];
   try {
-    await updateDetails({customCards:next});
+    const appearance = savedBrand(event.currentTarget);
+    await updateDetails({customCards:next,...(appearance ? {cardBrands:{...cardBrands,[next.at(-1).id]:appearance}} : {})});
   } catch(failure) {
     error.textContent = failure.message || 'Não foi possível sincronizar.';
     return;
@@ -493,8 +628,10 @@ $('#addCardForm')?.addEventListener('submit',async event=>{
 function openCardLimit(card) {
   cardId = card.id;
   const value = limits[card.id] ?? card.limit;
-  $('#limitTitle').textContent = 'Limite · '+card.name;
-  $('#cardLimitForm').elements.limit.value = Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
+  $('#limitTitle').textContent = 'Editar · '+card.name;
+  const form = $('#cardLimitForm');
+  form.elements.limit.value = Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
+  openBrandEditor(form,()=>card.name,cardBrands[card.id]);
   $('#limitError').textContent = '';
   $('#cardLimitEditor').showModal();
 }
@@ -514,14 +651,21 @@ function openPurchase(card) {
 }
 $('#cardLimitForm')?.addEventListener('submit', async event => {
   event.preventDefault();
-  const amount = parseCardAmount(event.currentTarget.elements.limit.value);
-  if (!Number.isFinite(amount) || !cardFor(cardId)) {
+  const form = event.currentTarget;
+  const raw = form.elements.limit.value.trim();
+  const amount = raw ? parseCardAmount(raw) : null;
+  if ((raw && !Number.isFinite(amount)) || !cardFor(cardId)) {
     $('#limitError').textContent = 'Informe um limite válido, como 790,00.';
     return;
   }
   const next = {...limits,[cardId]:amount};
+  const appearance = savedBrand(form);
+  const nextBrands = {...cardBrands};
+  if (appearance) nextBrands[cardId] = appearance;
+  else delete nextBrands[cardId];
+  const nextCards = raw ? customCards : customCards.map(card=>card.id===cardId ? {...card,limit:null} : card);
   try {
-    await updateDetails({limits:next});
+    await updateDetails({limits:next,cardBrands:nextBrands,customCards:nextCards});
   } catch(error) {
     $('#limitError').textContent = error.message || 'Não foi possível sincronizar.';
     return;
@@ -573,9 +717,12 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
 function renderBanks() {
   $('#month').textContent = 'Saldos bancários';
   const updated = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
-  const accounts = banks.map(bank =>
-    '<div class="row"><button class="row-text" data-bank-id="'+bank.id+'"><span>'+escape(bank.name)+'</span><small>Atualizado em '+updated.format(new Date(bank.updatedAt))+'</small></button><b>'+money(bank.amount)+'</b></div>'
-  ).join('') || empty('Nenhuma conta cadastrada.');
+  const accounts = banks.map(bank=>{
+    const info = brandFor(bank.name,bank.appearance);
+    return '<div class="row bank-row"><button class="row-text brand-heading" style="--bank-color:'+info.color+'" data-bank-id="'+escape(bank.id)+'">'
+      +brandBadge(info)+'<span class="bank-name">'+escape(bank.name)+'<small>Atualizado em '+updated.format(new Date(bank.updatedAt))
+      +'</small></span></button><b>'+money(bank.amount)+'</b></div>';
+  }).join('') || empty('Nenhuma conta cadastrada.');
   const total = banks.reduce((value, bank) => value + bank.amount, 0);
   const history = [...transfers].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(transfer=>
     '<div class="row"><div class="row-text"><span>'+escape(transfer.from)+' para '+escape(transfer.to)+'</span><small>'
@@ -593,6 +740,7 @@ function openBankEditor(id) {
   const form = $('#bankForm');
   form.elements.bankName.value = bank?.name ?? '';
   form.elements.bankAmount.value = bank ? (bank.amount/100).toFixed(2).replace('.',',') : '';
+  openBrandEditor(form,()=>form.elements.bankName.value,bank?.appearance);
   $('#removeBank').hidden = !bank;
   $('#bankError').textContent = '';
   $('#bankEditor').showModal();
@@ -689,7 +837,7 @@ $('#bankForm')?.addEventListener('submit', event => {
     $('#bankError').textContent = 'Informe o banco e um saldo válido, como 750,00 ou -50,00.';
     return;
   }
-  const entry = {id:bankId ?? uniqueId(),name,amount,updatedAt:new Date().toISOString()};
+  const entry = {id:bankId ?? uniqueId(),name,amount,updatedAt:new Date().toISOString(),appearance:savedBrand(form)};
   saveBanks(bankId ? banks.map(bank => bank.id === bankId ? entry : bank) : [...banks,entry]);
 });
 $('#removeBank')?.addEventListener('click', () => {
@@ -799,6 +947,14 @@ function openEditor(row, type) {
   const form = $('#entry');
   form.reset();
   edit = row;
+  editRevision = data.revision;
+  editingInstallments = row ? relatedInstallments(row,data.rows) : [];
+  const openCount = editingInstallments.filter(item=>!item.paid).length;
+  $('#installmentScope').hidden = !editingInstallments.length;
+  form.elements.scope.value = openCount ? 'open' : 'single';
+  form.elements.scope.querySelector('[value="open"]').disabled = !openCount;
+  $('#installmentHint').textContent = 'A data e o status de pagamento mudam só nesta parcela.';
+  $('#entryError').textContent = '';
   form.dataset.type = type;
   $('#editorTitle').textContent = row ? 'Editar lançamento' : type==='income' ? 'Novo ganho' : 'Nova dívida';
   $('#paidLabel').textContent = type==='income' ? 'Já recebi' : 'Já paguei';
@@ -827,6 +983,10 @@ $('#entry').addEventListener('submit',async event=>{
   event.preventDefault();
   const form = event.currentTarget;
   const values = new FormData(form);
+  if (edit && (editRevision!==data.revision || !data.rows.some(row=>row.id===edit.id))) {
+    $('#entryError').textContent = 'Os lançamentos mudaram. Reabra a edição para salvar sua alteração.';
+    return;
+  }
   const raw = values.get('amount').trim().replace(/\s/g,'');
   const normalized = raw.includes(',') ? raw.replace(/\./g,'').replace(',','.') : raw;
   const amount = Math.round(Number(normalized)*100);
@@ -851,27 +1011,51 @@ $('#entry').addEventListener('submit',async event=>{
     }
   }
   const offsetCount = edit ? 1 : total-current+1;
-  const seriesId = edit?.seriesId ?? (offsetCount>1 ? row.id : null);
+  const seriesId = edit?.seriesId ?? (offsetCount>1 || editingInstallments.length ? row.id : null);
   const additions = Array.from({length:offsetCount},(_,offset)=>({...row,...(seriesId ? {seriesId} : {}),id:offset?uniqueId():row.id,date:shifted(row.date,offset),current:current+offset,paid:offset===0 && row.paid}));
-  if (await save([...data.rows.filter(existing=>existing.id!==row.id),...additions],
+  const relatedIds = new Set(editingInstallments.map(item=>item.id));
+  const scope = values.get('scope');
+  const next = edit ? data.rows.map(existing=>{
+    if (existing.id===row.id) return {...existing,...additions[0],
+      ...(!row.incomeType ? {incomeType:undefined} : {}),
+      ...(!row.destinationAccount ? {destinationAccount:undefined,destinationName:undefined} : {})};
+    if (!relatedIds.has(existing.id)) return existing;
+    const apply = scope==='all' || (scope==='open' && !existing.paid);
+    return {...existing,seriesId,
+      ...(apply && row.name!==edit.name ? {name:row.name} : {}),
+      ...(apply && row.amount!==edit.amount ? {amount:row.amount} : {})};
+  }) : [...data.rows,...additions];
+  if (await save(next,
     {incomeIds:row.type==='income' ? [row.id] : []})) {
     month = row.date.slice(0,7);
     if (row.type==='debt') period = debtPeriod(row.date);
     if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'ganhos';
     $('#editor').close();
     render();
+  } else {
+    $('#entryError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente de novo.';
   }
 });
+function relatedInstallments(row,rows) {
+  if (row.type!=='debt' || row.total<=1) return [];
+  const others = rows.filter(candidate=>candidate.type==='debt' && candidate.id!==row.id);
+  if (row.seriesId) return others.filter(candidate=>candidate.seriesId===row.seriesId);
+  const key = importedKey(row.id);
+  if (key) return others.filter(candidate=>importedKey(candidate.id)===key && !candidate.seriesId);
+
+  const earlier = others.filter(candidate=>!candidate.seriesId && !importedKey(candidate.id)
+    && candidate.current<row.current && candidate.date<=row.date && candidate.total===row.total
+    && candidate.cardId===row.cardId && candidate.name===row.name)
+    .flatMap(candidate=>legacySuccessors(candidate,rows).some(item=>item.id===row.id) ? [candidate] : []);
+  return [...earlier,...legacySuccessors(row,rows)];
+}
+const importedKey = id => /^print-(\d+)-\d+$/.exec(id)?.[1];
 function nextInstallments(row,rows) {
   if (row.type!=='debt' || row.total<=row.current) return [];
-  const later = candidate => candidate.type==='debt' && candidate.current>row.current
-    && candidate.date>=row.date && !candidate.paid;
-  if (row.seriesId) return rows.filter(candidate=>candidate.seriesId===row.seriesId && later(candidate));
-
-  const importedKey = id => /^print-(\d+)-\d+$/.exec(id)?.[1];
-  const key = importedKey(row.id);
-  if (key) return rows.filter(candidate=>importedKey(candidate.id)===key && later(candidate));
-
+  return relatedInstallments(row,rows).filter(candidate=>candidate.current>row.current
+    && candidate.date>=row.date && !candidate.paid);
+}
+function legacySuccessors(row,rows) {
   // Older purchases were appended in order by one save. Stop at any gap or
   // ambiguity rather than matching another recurring purchase by name alone.
   const position = rows.findIndex(candidate=>candidate.id===row.id);
@@ -886,7 +1070,7 @@ function nextInstallments(row,rows) {
       && Math.abs(candidate.amount-row.amount)<=(row.cardId?1:0);
     const candidate = rows[position+offset];
     if (!matches(candidate) || rows.filter(matches).length!==1) break;
-    if (later(candidate)) successors.push(candidate);
+    successors.push(candidate);
   }
   return successors;
 }
@@ -1050,7 +1234,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=25',location.href);
+  const url=new URL('./?v=26',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
