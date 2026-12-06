@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=30") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=31") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -293,10 +293,3 @@ header { border-color: #ffffff8f; }
 .redemption-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
 .redemption-list dt { min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
 .redemption-list dd { margin: 0; white-space: nowrap; font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-
-.access-pending .app { display: none; }
-.personal-access { max-width: 450px; margin: clamp(38px,12vh,110px) auto; padding: 0 16px; }
-.access-panel { padding: 22px; }
-.access-panel h1 { margin-top: 16px; }
-.access-panel .primary, .access-panel .card-secondary { width: 100%; margin-top: 12px; }
-.personal-mode :is(#inviteForm,.connection-details,#shareLink,#disconnect) { display: none!important; }
