@@ -1063,8 +1063,11 @@ $('#removeBank')?.addEventListener('click', () => {
   if (bankId && confirm('Excluir o saldo desta conta?')) saveBanks(banks.filter(bank => bank.id !== bankId));
 });
 async function setData(next) {
+  if (personalMode() && !connection?.token) return;
   applySyncedData(next);
-  try { localStorage.setItem(storage,JSON.stringify(next)); } catch {}
+  if (!personalMode()) {
+    try { localStorage.setItem(storage,JSON.stringify(next)); } catch {}
+  }
   render();
 }
 function setConnection(next) {
@@ -1084,11 +1087,13 @@ async function api(target, payload) {
     const response = await fetch(target.endpoint,{
     method:'POST', credentials:'omit',
     headers:{'Content-Type':'text/plain;charset=UTF-8'},
-    body:JSON.stringify({...payload,key:target.key}),
+    body:JSON.stringify({...payload,key:target.key,token:target.token}),
     signal:controller.signal
     });
     if (!response.ok) throw new Error('O Apps Script não respondeu (HTTP '+response.status+').');
-    return await response.json();
+    const result = await response.json();
+    if (result.code==='AUTH_REQUIRED' && target.endpoint===personalEndpoint) lockPersonalAccess(true);
+    return result;
   } finally {
     clearTimeout(timeout);
   }
@@ -1102,7 +1107,7 @@ async function readRemote(target, onRetry) {
   }
 }
 async function save(rows,{incomeIds=[],includeExisting=false}={}) {
-  if (busy) return false;
+  if (busy || (personalMode() && !connection?.token)) return false;
   busy = true;
   try {
     const changes = incomeIds.length ? incomeBankChanges(rows,incomeIds,includeExisting) : null;
@@ -1455,7 +1460,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=29',location.href);
+  const url=new URL('./?v=30',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -1507,13 +1512,18 @@ $('#pasteBackup')?.addEventListener('submit',async event=>{
     if (await importBackup(form.elements.backup.value)) form.reset();
   } catch(error) {syncStatus(error.message);}
 });
-const invite=parseInvite(location.href);
-if (invite) {
-  updateConfig();
-  const input=$('#inviteInput') || $('#inviteForm')?.elements?.invite;
-  if (input) input.value=location.href;
-  $('#config').showModal();
-  void connect(invite,true);
+function startLegacyAccess() {
+  const invite=parseInvite(location.href);
+  if (invite) {
+    updateConfig();
+    const input=$('#inviteInput') || $('#inviteForm')?.elements?.invite;
+    if (input) input.value=location.href;
+    $('#config').showModal();
+    void connect(invite,true);
+    return;
+  }
+  render();
+  void refresh();
 }
 window.addEventListener('hashchange',render);
 document.addEventListener('visibilitychange',()=>{
@@ -1522,8 +1532,6 @@ document.addEventListener('visibilitychange',()=>{
   if (page==='investimentos') void fetchCdiHistory();
 });
 setInterval(()=>{if (!document.hidden && !document.querySelector('dialog[open]')) void refresh();},30000);
-render();
-void refresh();
 if ('serviceWorker' in navigator) {
   const worker = navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>null);
   document.addEventListener('visibilitychange',()=>{
