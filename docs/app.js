@@ -659,6 +659,11 @@ function createDebtRows({name,date,amounts,card,paid=false}) {
     ...(card ? {cardId:card.id,cardName:card.name} : {})
   }));
 }
+function splitPurchaseAmount(amount,count) {
+  const portion = Math.floor(amount/count);
+  const remainder = amount % count;
+  return Array.from({length:count},(_,index)=>portion+(index<remainder ? 1 : 0));
+}
 const chatAmountPattern = /(?:R\$\s*)?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:[.,]\d{1,2}\b)?/gi;
 function parseChatAmount(value) {
   const raw = value.replace(/^R\$\s*/i,'').trim();
@@ -720,8 +725,7 @@ function parseChatDebt(message,date,cards) {
   if (card && due && Number(due[1])!==Number(card.day)) throw Error(card.name+' vence dia '+card.day+'. Informe o dia do cartão para escolher a primeira fatura.');
   if (!perInstallment && amount<count) throw Error('O valor total precisa cobrir pelo menos um centavo por parcela.');
   const billing = card ? (requested ?? nextDueDate(card.day,date)).slice(0,7)+'-'+card.day : (requested ?? date);
-  const portion = Math.floor(amount/count);
-  const amounts = Array.from({length:count},(_,i)=>perInstallment ? amount : portion+(i<amount%count ? 1 : 0));
+  const amounts = perInstallment ? Array(count).fill(amount) : splitPurchaseAmount(amount,count);
   return {name,date:billing,amounts,card,paid};
 }
 function chatDebtCommand(message) {
@@ -872,25 +876,40 @@ $('#cardLimitForm')?.addEventListener('submit', async event => {
 });
 $('#purchaseForm')?.addEventListener('input', event => {
   const fields = event.currentTarget.elements;
-  const amount = parseCardAmount(fields.installmentAmount.value);
+  const amount = parseChatAmount(fields.purchaseAmount.value);
   const total = Number(fields.parts.value);
-  $('#purchaseTotal').textContent = amount>0 && Number.isInteger(total) && total>=1 && total<=120
-    ? 'Total da compra: '+money(amount*total) : '';
+  let preview = '';
+  if (amount>0 && Number.isInteger(total) && total>=1 && total<=120) {
+    if (amount<total) {
+      preview = 'O total informado precisa cobrir pelo menos R$ 0,01 por parcela.';
+    } else {
+      const amounts = splitPurchaseAmount(amount,total);
+      const groups = new Map();
+      for (const value of amounts) groups.set(value,(groups.get(value) ?? 0)+1);
+      preview = [...groups].map(([value,count])=>count+'× de '+money(value)).join(' + ')
+        +' · Total '+money(amount);
+    }
+  }
+  $('#purchaseTotal').textContent = preview;
 });
 $('#purchaseForm')?.addEventListener('submit', async event => {
   event.preventDefault();
   const fields = event.currentTarget.elements;
   const name = fields.description.value.trim();
-  const amount = parseCardAmount(fields.installmentAmount.value);
+  const amount = parseChatAmount(fields.purchaseAmount.value);
   const total = Number(fields.parts.value);
   const first = fields.firstMonth.value;
   const card = cardFor(cardId);
   if (!card || !name || !Number.isInteger(total) || total < 1 || total > 120 ||
       !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first)) {
-    $('#purchaseError').textContent = 'Confira descrição, valor, parcelas e mês da primeira fatura.';
+    $('#purchaseError').textContent = 'Confira a descrição, o valor total, as parcelas e o mês da primeira fatura.';
     return;
   }
-  const rows = createDebtRows({name,date:first+'-'+card.day,amounts:Array(total).fill(amount),card});
+  if (amount<total) {
+    $('#purchaseError').textContent = 'O total informado precisa cobrir pelo menos R$ 0,01 por parcela.';
+    return;
+  }
+  const rows = createDebtRows({name,date:first+'-'+card.day,amounts:splitPurchaseAmount(amount,total),card});
   const button = $('#savePurchase');
   if (button.disabled) return;
   button.disabled = true;
@@ -1455,7 +1474,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=31',location.href);
+  const url=new URL('./?v=32',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5fc"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=31"><link rel="manifest" href="manifest.webmanifest?v=31"><link rel="apple-touch-icon" href="icon.png?v=31">
-<link rel="stylesheet" href="style.css?v=31"><title>Em Dia</title>
-<script src="app.js?v=31" defer></script>
-<script src="bank-import.js?v=31" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=32"><link rel="manifest" href="manifest.webmanifest?v=32"><link rel="apple-touch-icon" href="icon.png?v=32">
+<link rel="stylesheet" href="style.css?v=32"><title>Em Dia</title>
+<script src="app.js?v=32" defer></script>
+<script src="bank-import.js?v=32" defer></script>
 </head>
 <body>
 <div class="app">
@@ -104,7 +104,7 @@
 <dialog id="purchaseEditor"><form id="purchaseForm">
 <div class="dialog-head"><h2 id="purchaseTitle">Nova compra</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
 <label>Descrição da compra <input name="description" required maxlength="120"></label>
-<div class="fields"><label>Valor da parcela em reais <input name="installmentAmount" inputmode="decimal" required placeholder="0,00"></label><label>Parcelas <input name="parts" type="number" min="1" max="120" value="1" required></label></div>
+<div class="fields"><label>Valor total da compra <input name="purchaseAmount" inputmode="decimal" required placeholder="0,00"></label><label>Número de parcelas <input name="parts" type="number" min="1" max="120" value="1" required></label></div>
 <label>Mês da primeira fatura <input name="firstMonth" type="month" required></label>
 <p class="note" id="purchaseDue"></p>
 <p class="note" id="purchaseTotal" aria-live="polite"></p>
