@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5fc"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=39"><link rel="manifest" href="manifest.webmanifest?v=39"><link rel="apple-touch-icon" href="icon.png?v=39">
-<link rel="stylesheet" href="style.css?v=39"><title>Em Dia</title>
-<script src="app.js?v=39" defer></script>
-<script src="access.js?v=39" defer></script>
-<script src="bank-import.js?v=39" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=40"><link rel="manifest" href="manifest.webmanifest?v=40"><link rel="apple-touch-icon" href="icon.png?v=40">
+<link rel="stylesheet" href="style.css?v=40"><title>Em Dia</title>
+<script src="app.js?v=40" defer></script>
+<script src="access.js?v=40" defer></script>
+<script src="bank-import.js?v=40" defer></script>
 </head>
 <body>
 <main id="personalAccess" class="personal-access">
@@ -152,11 +152,11 @@
 <div class="tools"><button id="registerAccessPasskey" type="button">Cadastrar Face ID</button><button id="lockPersonalAccess" type="button">Sair e bloquear</button></div>
 <p class="note" id="passkeySettingStatus" role="status"></p>
 </div>
-<div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link compartilhado" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>
+<div id="inviteForm"><label>Link ou código de acesso <input id="inviteInput" name="invite" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link ou o código ED-…" required></label><button id="useInvite" type="button" class="primary">Conectar</button></div>
 <div id="connectionStatus" role="status"></div>
 <details class="connection-details"><summary>Configurar com URL e chave</summary>
 <form id="connection"><label>URL do Google Apps Script <input name="endpoint" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label>Chave de acesso <input name="key" type="password" autocomplete="off" required></label><div class="actions"><button class="primary">Conectar</button></div></form></details>
-<div class="tools"><button id="shareLink">Copiar link compartilhado</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><button id="reloadApp" type="button">Atualizar app</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
+<div class="tools"><button id="shareLink">Copiar link compartilhado</button><button id="copyAccessCode" type="button" hidden>Copiar código de acesso</button><button id="disconnect">Desconectar</button><button id="export">Baixar backup</button><button id="reloadApp" type="button">Atualizar app</button><label class="file-button">Importar dados<input id="import" type="file" accept=".json,application/json"></label></div>
 <details class="paste-backup"><summary>Colar backup</summary><form id="pasteBackup"><label>Conteúdo JSON<textarea name="backup" rows="3" required></textarea></label><button class="primary">Importar backup</button></form></details>
 </dialog>
 </body></html>

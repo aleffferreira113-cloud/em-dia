@@ -1468,6 +1468,7 @@ function updateConfig() {
   form.elements.endpoint.value=connection?.endpoint || '';
   form.elements.key.value=connection?.key || '';
   $('#shareLink').hidden=$('#disconnect').hidden=!connection;
+  $('#copyAccessCode').hidden=!(connection?.key && connection.endpoint===personalEndpoint);
 }
 $('#settings').onclick=()=>{updateConfig();$('#config').showModal();};
 const syncStatus = value => {$('#connectionStatus').textContent=value;};
@@ -1517,13 +1518,16 @@ async function connect(target, fromInvite = false) {
     syncStatus(detail);
   } finally {
     busy=false;
-    if ($('#useInvite')) $('#useInvite').textContent='Usar link de acesso';
+    if ($('#useInvite')) $('#useInvite').textContent='Conectar';
   }
 }
 function parseInvite(value) {
+  const input = value.trim().replace(/[\u200b-\u200f\ufeff]/g,'');
+  const code = /^ED-([a-zA-Z0-9_-]{24,128})$/.exec(input);
+  if (code) return {endpoint:personalEndpoint,key:code[1]};
   try {
-    const url=new URL(value.trim(),location.href);
-    const fields=new URLSearchParams(url.hash.slice(1));
+    const url=new URL(input,location.href);
+    const fields=new URLSearchParams(url.hash.slice(1).replace(/&amp;/g,'&'));
     const endpoint=fields.get('endpoint');
     const key=fields.get('key');
     return endpoint && key ? {endpoint,key} : null;
@@ -1536,7 +1540,7 @@ $('#connection').onsubmit=event=>{
 };
 function useInvite(value) {
   const target=parseInvite(value);
-  if (!target) return syncStatus('O link veio incompleto. No PC, copie pelo botão Copiar link de acesso.');
+  if (!target) return syncStatus('O link está sem a chave. No Em Dia já conectado, copie o código de acesso nas Configurações e cole aqui.');
   void connect(target,true);
 }
 $('#useInvite')?.addEventListener('click',()=>{
@@ -1555,10 +1559,18 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=39',location.href);
+  const url=new URL('./?v=40',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
+};
+$('#copyAccessCode').onclick=async ()=>{
+  if (!connection?.key || connection.endpoint!==personalEndpoint) return;
+  const code='ED-'+connection.key;
+  try {
+    await navigator.clipboard.writeText(code);
+    syncStatus('Código copiado. Cole no campo Link ou código de acesso do outro aparelho.');
+  } catch { prompt('Copie seu código privado',code); }
 };
 $('#disconnect').onclick=()=>{
   if (busy) return;
