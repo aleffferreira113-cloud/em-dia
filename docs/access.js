@@ -59,7 +59,8 @@ async function initializePersonalAccess() {
       return;
     }
     if (!response.ok || !['personal','setup','legacy'].includes(response.mode)) throw Error('Servidor indisponível.');
-    if (response.mode!=='personal' && localStorage.getItem(accessFlag)) throw Error('O acesso individual está temporariamente indisponível.');
+    if (response.mode==='legacy') localStorage.removeItem(accessFlag);
+    if (response.mode==='setup' && localStorage.getItem(accessFlag)) throw Error('O acesso individual está temporariamente indisponível.');
     passkeyAvailable = response.passkey;
     accessModeScreen(response.mode);
     if (response.mode==='legacy') startLegacyAccess();
