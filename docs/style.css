@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=44") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=45") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -441,36 +441,104 @@ nav button[aria-current="page"] { background: #dff2eb; color: #0c5948; }
   .home-shortcuts .quick-actions button { display: grid; place-items: center; align-content: center; gap: 4px; text-align: center; padding-inline: 3px; font-size: .76rem; }
 }
 
-
-/* Neutral surfaces keep attention on amounts and bank marks. */
+/* Light surfaces and translucent navigation */
 :root {
-  background: #f6f5f2;
-  color: #242522;
-  --ink: #242522;
-  --muted: #5c5e58;
-  --accent: #30332e;
-  --accent-soft: #eaeae5;
-  --line: #deded7;
-  --surface: #f1f0ec;
+  --ink: #222738;
+  --muted: #565e71;
+  --accent: #51439a;
+  --accent-soft: #efebff;
+  --line: #dfe2ec;
+  --surface: #f4f4fa;
   --paper: #fff;
+  color: var(--ink);
+  background: #f8f8fc;
 }
-body { background: #f6f5f2; }
-.logo, .primary { background: #2b2d28; color: #fff; }
-.primary:hover { background: #454742; }
-.sync-indicator:not(:empty), .card-secondary, .tabs { background: #eaeae5; color: #42453e; }
-.home-overview, .hero.bank-total {
+body {
+  background: radial-gradient(ellipse at 86% 0%, #ebe7fa, transparent 43%),
+    radial-gradient(ellipse at 0% 55%, #edf1ff, transparent 45%), #f8f8fc;
+  background-attachment: fixed;
+}
+:focus-visible { outline-color: #6959b5; }
+header { border: 0; }
+.logo {
+  border-radius: 13px;
+  color: var(--accent);
+  background: linear-gradient(145deg, #fff, #e7e0ff);
+  border: 1px solid #fff;
+  box-shadow: 0 4px 12px #4a3f8516;
+}
+#settings, .month .icon, .sync-indicator:not(:empty) {
+  color: var(--accent);
+  background: #f9f8ff;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px #3c385811;
+}
+.primary {
+  color: #40347d;
+  background: #e9e2ff;
+  border: 1px solid #e0d7fc;
+  border-radius: 14px;
+}
+.primary:hover { background: #dfd5fc; }
+.card-secondary, .tabs { color: var(--muted); background: #f0f0f7; }
+.tabs .selected, .tabs [aria-pressed="true"] { color: var(--accent); background: var(--paper); }
+.home-overview, .hero, .hero.bank-total, .credit-card.branded-card {
   background: var(--paper);
   color: var(--ink);
   border-color: var(--line);
-  box-shadow: 0 5px 16px #2425220d;
+  box-shadow: 0 7px 24px #38345b0d;
 }
+.home-overview, .hero { border-radius: 26px; }
 .home-overview h2, .home-overview .home-count, .home-overview .home-totals dt,
 .home-overview .home-progress p, .bank-total .hero-main>p,
-.bank-total .investment-projection dt, .bank-total .investment-projection dd { color: var(--muted); }
+.bank-total .investment-projection dt { color: var(--muted); }
 .home-overview .home-totals, .bank-total .investment-projection { border-color: var(--line); }
-.home-overview .home-progress progress, .home-overview .home-progress progress::-webkit-progress-bar { background: #e5e5e0; }
-.home-overview .home-progress progress { accent-color: #42453e; }
-.home-overview .home-progress progress::-webkit-progress-value { background: #42453e; }
-nav button[aria-current="page"] { background: #eaeae5; color: #252722; }
-.credit-face { background: #292b27; }
-.credit-face small, .invoice-label { color: #e7e7df; }
+.home-overview .home-progress progress { background: #edeaf4; accent-color: #7764ba; }
+.home-overview .home-progress progress::-webkit-progress-bar { background: #edeaf4; }
+.home-overview .home-progress progress::-webkit-progress-value { background: #7764ba; }
+.home-shortcuts .quick-actions button { border-radius: 19px; }
+.home-agenda, .panel, dialog { border-radius: 21px; }
+.credit-face {
+  background: #f5f3fa;
+  background: linear-gradient(145deg, #fff 8%, color-mix(in srgb, #fff 90%, var(--bank-color)));
+  color: var(--ink);
+}
+.credit-face .brand-heading { color: var(--ink); }
+.credit-face small, .invoice-label { color: var(--muted); }
+nav {
+  gap: 3px;
+  background: #fff;
+  border: 1px solid #fff;
+  box-shadow: inset 0 1px 0 #fff, 0 7px 27px #39355620;
+}
+nav button { border-radius: 16px; }
+nav button svg { height: 20px; width: 20px; display: block; margin-inline: auto; }
+nav button[aria-current="page"] { background: #eeebfb; color: var(--accent); }
+@media (max-width: 799px) {
+  header { position: sticky; top: 0; z-index: 2; background: #f8f8fc; }
+  nav {
+    inset: auto 9px calc(7px + env(safe-area-inset-bottom));
+    padding: 5px;
+    border-radius: 24px;
+  }
+  nav button { min-height: 48px; }
+}
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  nav {
+    background: #ffffffe0;
+    -webkit-backdrop-filter: blur(24px) saturate(130%);
+    backdrop-filter: blur(24px) saturate(130%);
+  }
+  @media (max-width: 799px) {
+    header {
+      background: #f8f8fcd6;
+      -webkit-backdrop-filter: blur(20px) saturate(120%);
+      backdrop-filter: blur(20px) saturate(120%);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  header, nav { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .credit-face { background: #f6f4fa; }
+}
