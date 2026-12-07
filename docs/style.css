@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=36") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=37") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -418,3 +418,12 @@ nav button[aria-current="page"] { background: #dff2eb; color: #0c5948; }
 @media(max-width:600px) {
   .home-shortcuts .quick-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+@media(max-width:799px) { nav { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+.statement-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 0; }
+.statement-summary div { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 10px 12px; }
+.statement-summary dt { font-size: .82rem; color: var(--muted); }
+.statement-summary dd { margin: 4px 0 0; font-size: 1.05rem; font-weight: 740; }
+.bank-credit { color: #126353; }
+.statement-symbol { display: grid; place-items: center; width: 44px; flex: none; color: var(--muted); }
+.investment-amount { text-align: right; }
+.bank-total .investment-projection dt { color: #d8eeed; }

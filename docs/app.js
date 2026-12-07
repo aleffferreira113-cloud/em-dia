@@ -25,6 +25,7 @@ let data = read(storage, {rows: [], revision: 0});
 let connection = read(backup, null);
 let bankId = null;
 let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).format(new Date());
+let calendarMonth = month;
 let period = '05';
 let page = '';
 let edit = null;
@@ -133,8 +134,7 @@ function rowsOfMonth() {
 function empty(message) {
   return '<p class="empty">'+message+'</p>';
 }
-function list(rows) {
-  return '<div class="panel">'+(rows.map(row=>{
+function entryRow(row, statement=false) {
     const action = row.paid ? 'Desfazer baixa' : row.type==='income' ? 'Marcar recebido' : 'Marcar pago';
     const status = row.paid ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
     const part = row.total>1 ? ' · Parcela '+row.current+'/'+row.total : '';
@@ -143,15 +143,26 @@ function list(rows) {
       banks.find(bank=>bank.id===row.destinationAccount)?.name ?? row.destinationName
     ] : [cardFor(row.cardId)?.name ?? row.cardName];
     const details = tags.filter(Boolean).map(value=>' · '+escape(value)).join('');
-    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+details+part+status+'</small></button><b>'+money(row.amount)+'</b></div>';
-  }).join('') || empty('Nenhum lançamento aqui.'))+'</div>';
+    return '<div class="row"><button class="state" data-toggle="'+row.id+'" aria-pressed="'+row.paid+'" aria-label="'+action+': '+escape(row.name)+'">'+(row.paid?'✓':'○')+'</button><button class="row-text" data-edit="'+row.id+'"><span>'+escape(row.name)+'</span><small>'+dateLabel(row.date)+details+part+status+'</small></button><b class="'+(statement&&row.paid?'bank-credit':'')+'">'+(statement&&row.paid?'+':'')+money(row.amount)+'</b></div>';
+}
+function list(rows) {
+  return '<div class="panel">'+(rows.map(row=>entryRow(row)).join('') || empty('Nenhum lançamento aqui.'))+'</div>';
 }
 function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
+function syncCalendarMonth() {
+  const next = today().slice(0,7);
+  if (next===calendarMonth) return false;
+  calendarMonth = month = next;
+  return true;
+}
 function render() {
-  page = ['dividas','ganhos','bancos','cartoes','investimentos'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
-  document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
+  syncCalendarMonth();
+  const route = location.hash.slice(1);
+  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos'].includes(route) ? route : 'inicio';
+  const navPage = page==='extrato' ? 'bancos' : page;
+  document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
   $('.month').classList.toggle('bank-month', ['bancos','investimentos'].includes(page));
@@ -164,8 +175,9 @@ function render() {
     renderCards();
     return;
   }
-  if (page === 'bancos') {
-    renderBanks();
+  if (page === 'bancos' || page === 'extrato') {
+    if (page==='extrato') renderStatement();
+    else renderBanks();
     return;
   }
   const rows = rowsOfMonth();
@@ -210,7 +222,7 @@ function render() {
     $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><div class="debt-actions"><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
     return;
   }
-  $('#view').innerHTML = '<section><div class="section-head"><h2>Recebimentos</h2><button data-add="income" class="primary">+ Novo ganho</button></div><p class="summary">Recebido '+money(sum(incomes.filter(row=>row.paid)))+' · Previsto '+money(sum(incomes))+'</p>'+list(incomes)+'</section>';
+
 }
 function renderRedemptions(items) {
   if (!items.length) return '';
@@ -250,7 +262,7 @@ function renderInvestments() {
         +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'+lines
         +(!figure && item.yield != null ? '<small>'+money(item.yield)+' de rendimento informado</small>' : '')
         +(item.netYield != null ? '<small>Rendimento líquido informado: '+money(item.netYield)+'</small>' : '')
-        +'</button><b>'+money(item.balance)+'</b></div>';
+        +'</button><div class="investment-amount"><b>'+money(figure ? figure.principal+figure.gross : item.balance)+'</b><small>'+(figure?'Bruto pelo CDI':'Informado')+'</small></div></div>';
     }).join('');
     return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
   }).join('');
@@ -258,8 +270,8 @@ function renderInvestments() {
   const cdiStatus = cdiHistory.loading ? 'Buscando CDI no Banco Central…'
     : cdiHistory.error ? (date ? 'CDI indisponível agora. Último dado: '+date+'.' : 'Não consegui acessar o CDI agora.')
     : date ? 'CDI publicado até '+date : '';
-  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div>'
-    +(tracked ? '<dl class="investment-projection"><div><dt>Saldo bruto acompanhado</dt><dd>'+money(gross)+'</dd></div>'
+  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>'+(tracked && associated.length===investments.length?'Saldo bruto acompanhado':'Saldo total informado')+'</p><strong>'+money(tracked && associated.length===investments.length ? gross : total)+'</strong></div>'
+    +(tracked ? '<dl class="investment-projection"><div><dt>'+(associated.length===investments.length?'Saldo total informado':'Saldo bruto com CDI calculado')+'</dt><dd>'+money(associated.length===investments.length?total:gross)+'</dd></div>'
       +'<div><dt>Saldo líquido acompanhado</dt><dd>'+(liquid?money(net):'—')+'</dd></div></dl>' : '')
     +'</section>'+renderRedemptions(investments)
     +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'
@@ -271,7 +283,7 @@ function renderInvestments() {
   $('#investmentImport').onchange = importInvestments;
   void fetchCdiHistory();
 }
-const cdiHistory = {from:'',rates:[],last:'',attempt:0,loading:false,error:false};
+const cdiHistory = {from:'',rates:[],last:'',day:'',attempt:0,loading:false,error:false};
 function dateFromBcb(text) { return text.split('/').reverse().join('-'); }
 function dateToBcb(text) { return text.split('-').reverse().join('/'); }
 function validLot(lot) {
@@ -282,16 +294,19 @@ function validLot(lot) {
 }
 async function fetchCdiHistory(force=false) {
   const lots = investments.flatMap(item=>item.lots ?? []);
-  if (!lots.length || cdiHistory.loading || !force && Date.now()-cdiHistory.attempt<60000) return;
+  const now = today();
+  if (!lots.length || cdiHistory.loading) return;
   const earliest = lots.reduce((date,lot)=>lot.date<date ? lot.date : date,lots[0].date);
   const from = earliest.slice(0,4)+'-01-01';
-  if (!force && cdiHistory.from && cdiHistory.from<=from && !cdiHistory.error && Date.now()-cdiHistory.attempt<900000) return;
+  const elapsed = Date.now()-cdiHistory.attempt;
+  if (!force && cdiHistory.day===now && elapsed<60000) return;
+  if (!force && cdiHistory.day===now && cdiHistory.from && cdiHistory.from<=from && !cdiHistory.error && elapsed<900000) return;
+  cdiHistory.day=now;
   cdiHistory.loading=true;
   cdiHistory.attempt=Date.now();
   cdiHistory.error=false;
   if (page==='investimentos') renderInvestments();
   try {
-    const now = today();
     const ranges = [];
     const firstYear = Number(from.slice(0,4));
     const lastYear = Number(now.slice(0,4));
@@ -305,7 +320,7 @@ async function fetchCdiHistory(force=false) {
       const controller = new AbortController();
       const timer = setTimeout(()=>controller.abort(),15000);
       try {
-        const response = await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+        const response = await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
         if (!response.ok) throw Error('CDI indisponível.');
         const rows = await response.json();
         if (!Array.isArray(rows)) throw Error('Série de CDI inválida.');
@@ -938,21 +953,38 @@ function renderBanks() {
       +'</small></span></button><b>'+money(bank.amount)+'</b></div>';
   }).join('') || empty('Nenhuma conta cadastrada.');
   const total = banks.reduce((value, bank) => value + bank.amount, 0);
-  const history = [...transfers].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(movement=>{
-    const outgoing = movement.kind==='pix' || movement.kind==='out';
-    const type = movement.kind==='pix' ? 'Pix enviado' : 'Outra saída';
-    const title = outgoing ? movement.description || type : movement.from+' → '+movement.to;
-    const account = outgoing ? movement.from+' · '+(movement.description ? type+' · ' : '') : 'Transferência entre contas · ';
-    return '<div class="row"><div class="row-text"><span>'+escape(title)+'</span><small>'+escape(account)
-      +escape(movement.date.split('-').reverse().join('/'))+'</small></div>'
-      +'<b class="'+(outgoing ? 'bank-debit' : '')+'">'+(outgoing ? '−' : '')+money(movement.amount)+'</b></div>';
-  }).join('') || empty('Nenhuma movimentação registrada.');
-  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
-    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div><p class="note">Saldos manuais, sincronizados pelo link compartilhado.</p></section>'
-    +'<section class="section"><h2>Movimentações</h2><div class="bank-movement-actions">'
-    +(banks.length ? '<button class="primary" data-bank-out>+ Registrar saída</button>' : '')
+  $('#view').innerHTML = bankTabs()+'<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
+    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div></section>';
+}
+function bankTabs() {
+  return '<div class="tabs bank-tabs" aria-label="Bancos">'+[['bancos','Contas'],['extrato','Extrato']].map(([id,label])=>
+    '<button type="button" data-open-page="'+id+'" aria-pressed="'+(id===page)+'" class="'+(id===page?'selected':'')+'">'+label+'</button>').join('')+'</div>';
+}
+function renderStatement() {
+  const incomes = rowsOfMonth().filter(row=>row.type==='income');
+  const movements = transfers.filter(row=>row.date.startsWith(month+'-'));
+  const outgoing = row=>row.kind==='pix' || row.kind==='out';
+  const received = sum(incomes.filter(row=>row.paid));
+  const spent = sum(movements.filter(outgoing));
+  const timeline = [
+    ...incomes.map(row=>({date:row.date,html:entryRow(row,true)})),
+    ...movements.map(row=>{
+      const debit = outgoing(row);
+      const type = row.kind==='pix' ? 'Pix enviado' : 'Outra saída';
+      const title = debit ? row.description || type : row.from+' → '+row.to;
+      const detail = debit ? type+' · '+row.from : 'Transferência entre contas';
+      return {date:row.date,html:'<div class="row"><span class="statement-symbol" aria-hidden="true">'+(debit?'↗':'⇄')+'</span>'
+        +'<div class="row-text"><span>'+escape(title)+'</span><small>'+dateLabel(row.date)+' · '+escape(detail)+'</small></div>'
+        +'<b class="'+(debit?'bank-debit':'')+'">'+(debit?'−':'')+money(row.amount)+'</b></div>'};
+    })
+  ].sort((a,b)=>b.date.localeCompare(a.date));
+  $('#view').innerHTML = bankTabs()+'<section class="section"><div class="section-head"><h2>Extrato</h2></div>'
+    +'<dl class="statement-summary"><div><dt>Entradas recebidas</dt><dd class="bank-credit">'+money(received)+'</dd></div>'
+    +'<div><dt>Saídas registradas</dt><dd>'+money(spent)+'</dd></div></dl>'
+    +'<div class="bank-movement-actions"><button class="primary" data-add="income">+ Nova entrada</button>'
+    +(banks.length ? '<button class="card-secondary" data-bank-out>Registrar saída</button>' : '')
     +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer>Transferir entre contas</button>' : '')
-    +'</div><div class="panel">'+history+'</div></section>';
+    +'</div><div class="panel">'+(timeline.length ? timeline.map(row=>row.html).join('') : empty('Nenhuma movimentação neste mês.'))+'</div></section>';
 }
 function openBankEditor(id) {
   const bank = banks.find(item => item.id === id);
@@ -1274,7 +1306,7 @@ $('#entry').addEventListener('submit',async event=>{
     {incomeIds:row.type==='income' ? [row.id] : []})) {
     month = row.date.slice(0,7);
     if (row.type==='debt') period = debtPeriod(row.date);
-    if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'ganhos';
+    if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'extrato';
     $('#editor').close();
     render();
   } else {
@@ -1481,7 +1513,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=36',location.href);
+  const url=new URL('./?v=37',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -1549,10 +1581,16 @@ function startLegacyAccess() {
 window.addEventListener('hashchange',render);
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) return;
+  if (syncCalendarMonth()) render();
   void refresh();
   if (page==='investimentos') void fetchCdiHistory();
 });
-setInterval(()=>{if (!document.hidden && !document.querySelector('dialog[open]')) void refresh();},30000);
+setInterval(()=>{
+  if (document.hidden || document.querySelector('dialog[open]')) return;
+  if (syncCalendarMonth()) render();
+  if (page==='investimentos') void fetchCdiHistory();
+  void refresh();
+},30000);
 if ('serviceWorker' in navigator) {
   const worker = navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>null);
   document.addEventListener('visibilitychange',()=>{
