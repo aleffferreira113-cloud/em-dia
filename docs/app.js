@@ -239,11 +239,11 @@ function renderRedemptions(items) {
   if (!items.length) return '';
   const available = items.filter(item=>item.redeemable!=null);
   const total = available.reduce((sum,item)=>sum+item.redeemable,0);
-  const label = available.length===items.length ? 'Total disponível' : 'Total informado';
+  const label = available.length===items.length ? 'Total informado para resgate' : 'Total informado';
   const rows = items.map(item=>'<div><dt>'+escape(item.bank+' · '+item.product)+'</dt><dd>'
     +(item.redeemable==null?'A informar':money(item.redeemable))+'</dd></div>').join('');
   return '<section class="redemption-summary" aria-labelledby="redemptionSummaryTitle">'
-    +'<div class="section-head"><h2 id="redemptionSummaryTitle">Líquido disponível para resgate</h2></div>'
+    +'<div class="section-head"><h2 id="redemptionSummaryTitle">Resgate informado pelo banco</h2></div>'
     +(available.length ? '<p class="redemption-total"><span>'+label+'</span><strong>'+money(total)+'</strong></p>' : '')
     +'<dl class="redemption-list">'+rows+'</dl></section>';
 }
@@ -273,10 +273,10 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
       const detail = id===item.id;
       if (id && !detail) return '';
       return '<div class="row investment-row"><button class="row-text" '+(detail?'data-investment':'data-open-page')+'="'+escape(detail?item.id:'investimentos/'+item.id)+'"><span>'+escape(item.product)+'</span>'
-        +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'+(detail?lines:'')
+        +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'+(detail || !figure ? lines : '')
         +(detail && !figure && item.yield != null ? '<small>'+money(item.yield)+' de rendimento informado</small>' : '')
-        +(detail && item.netYield != null ? '<small>Rendimento líquido informado: '+money(item.netYield)+'</small>' : '')
-        +'</button><div class="investment-amount"><b>'+money(item.redeemable ?? (figure ? figure.principal+figure.gross : item.balance))+'</b><small>'+(item.redeemable!=null?'Disponível para resgate':figure?'Bruto pelo CDI':'Informado')+'</small></div></div>';
+        +(detail && item.netYield != null ? '<small>Rendimento líquido lançado manualmente: '+money(item.netYield)+'</small>' : '')
+        +'</button><div class="investment-amount"><b>'+ (figure ? (figure.net===null ? money(figure.gross) : money(figure.net)) : '—')+'</b><small>'+(figure ? (figure.net===null?'Rendimento bruto pelo CDI':'Rendimento líquido estimado') : 'Rendimento pelo CDI')+'</small></div></div>';
     }).join('');
     if (!ordered) return '';
     return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
@@ -284,7 +284,7 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
   const date = cdiHistory.last ? dateToBcb(cdiHistory.last) : '';
   const cdiStatus = cdiHistory.loading ? 'Buscando CDI no Banco Central…'
     : cdiHistory.error ? (date ? 'CDI indisponível agora. Último dado: '+date+'.' : 'Não consegui acessar o CDI agora.')
-    : date ? 'CDI publicado até '+date : '';
+    : date ? 'Último CDI aplicado: '+date : '';
   if (id && investments.some(item=>item.id===id)) {
     $('#view').innerHTML = '<button class="home-link detail-back" data-open-page="investimentos">‹ Investimentos</button>'
       +summary+renderRedemptions(investments.filter(item=>item.id===id))
@@ -296,13 +296,13 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
   $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>'+(tracked && associated.length===investments.length?'Saldo bruto acompanhado':'Saldo total informado')+'</p><strong>'+money(tracked && associated.length===investments.length ? gross : total)+'</strong></div>'
     +(tracked ? '<dl class="investment-projection"><div><dt>'+(associated.length===investments.length?'Saldo total informado':'Saldo bruto com CDI calculado')+'</dt><dd>'+money(associated.length===investments.length?total:gross)+'</dd></div>'
       +'<div><dt>Saldo líquido acompanhado</dt><dd>'+(liquid?money(net):'—')+'</dd></div></dl>' : '')
-    +'</section>'+renderRedemptions(investments)
+    +'</section>'
     +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'
     +(investments.some(item=>item.lots?.length) ? '<button class="file-button" data-refresh-cdi'+(cdiHistory.loading?' disabled':'')+'>Atualizar CDI</button>' : '')
     +'<label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
     +(cdiStatus?'<p class="note" role="status">'+cdiStatus+'</p>':'')
-    +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')
-    +'<p class="note">O cálculo usa o CDI diário e os aportes cadastrados. O líquido considera IR e IOF para CDB/RDB tributável. O valor de resgate é confirmado pelo banco.</p>';
+    +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')+renderRedemptions(investments)
+    +'<p class="note">O cálculo usa o CDI diário e os aportes cadastrados. O líquido considera IR e IOF para CDB/RDB tributável. O valor de resgate mostra o último valor informado no Em Dia.</p>';
   $('#investmentImport').onchange = importInvestments;
   void fetchCdiHistory();
 }
@@ -352,7 +352,7 @@ async function fetchCdiHistory(force=false) {
         return rates;
       } finally { clearTimeout(timer); }
     }));
-    const rates = result.flat().filter(row=>row.date<now).sort((a,b)=>a.date.localeCompare(b.date));
+    const rates = result.flat().filter(row=>row.date<=now).sort((a,b)=>a.date.localeCompare(b.date));
     if (!rates.length) throw Error('O CDI ainda não foi publicado para o período.');
     Object.assign(cdiHistory,{from,rates,last:rates.at(-1).date});
   } catch {
@@ -367,7 +367,7 @@ function accruedInvestment(item,asOf=today()) {
   return item.lots.reduce((sum,lot)=>{
     let factor=1;
     for (const day of cdiHistory.rates) {
-      if (day.date>=lot.date && day.date<asOf) factor*=1+day.rate*item.cdi/100;
+      if (day.date>=lot.date && day.date<=asOf) factor*=1+day.rate*item.cdi/100;
     }
     const gross=Math.round(lot.amount*(factor-1));
     if (!Number.isSafeInteger(gross)) return sum;
@@ -1598,7 +1598,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=43',location.href);
+  const url=new URL('./?v=44',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

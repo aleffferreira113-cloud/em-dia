@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=43") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=44") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -440,3 +440,37 @@ nav button[aria-current="page"] { background: #dff2eb; color: #0c5948; }
 @media(max-width:580px) {
   .home-shortcuts .quick-actions button { display: grid; place-items: center; align-content: center; gap: 4px; text-align: center; padding-inline: 3px; font-size: .76rem; }
 }
+
+
+/* Neutral surfaces keep attention on amounts and bank marks. */
+:root {
+  background: #f6f5f2;
+  color: #242522;
+  --ink: #242522;
+  --muted: #5c5e58;
+  --accent: #30332e;
+  --accent-soft: #eaeae5;
+  --line: #deded7;
+  --surface: #f1f0ec;
+  --paper: #fff;
+}
+body { background: #f6f5f2; }
+.logo, .primary { background: #2b2d28; color: #fff; }
+.primary:hover { background: #454742; }
+.sync-indicator:not(:empty), .card-secondary, .tabs { background: #eaeae5; color: #42453e; }
+.home-overview, .hero.bank-total {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: 0 5px 16px #2425220d;
+}
+.home-overview h2, .home-overview .home-count, .home-overview .home-totals dt,
+.home-overview .home-progress p, .bank-total .hero-main>p,
+.bank-total .investment-projection dt, .bank-total .investment-projection dd { color: var(--muted); }
+.home-overview .home-totals, .bank-total .investment-projection { border-color: var(--line); }
+.home-overview .home-progress progress, .home-overview .home-progress progress::-webkit-progress-bar { background: #e5e5e0; }
+.home-overview .home-progress progress { accent-color: #42453e; }
+.home-overview .home-progress progress::-webkit-progress-value { background: #42453e; }
+nav button[aria-current="page"] { background: #eaeae5; color: #252722; }
+.credit-face { background: #292b27; }
+.credit-face small, .invoice-label { color: #e7e7df; }
