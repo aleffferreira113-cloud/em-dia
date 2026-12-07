@@ -1468,7 +1468,9 @@ function updateConfig() {
   form.elements.endpoint.value=connection?.endpoint || '';
   form.elements.key.value=connection?.key || '';
   $('#shareLink').hidden=$('#disconnect').hidden=!connection;
-  $('#copyAccessCode').hidden=!(connection?.key && connection.endpoint===personalEndpoint);
+  $('#showAccessCode').hidden=!(connection?.key && connection.endpoint===personalEndpoint);
+  $('#accessCodePanel').hidden=true;
+  $('#visibleAccessCode').value='';
 }
 $('#settings').onclick=()=>{updateConfig();$('#config').showModal();};
 const syncStatus = value => {$('#connectionStatus').textContent=value;};
@@ -1523,7 +1525,7 @@ async function connect(target, fromInvite = false) {
 }
 function parseInvite(value) {
   const input = value.trim().replace(/[\u200b-\u200f\ufeff]/g,'');
-  const code = /^ED-([a-zA-Z0-9_-]{24,128})$/.exec(input);
+  const code = /^(?:Código(?: de acesso| privado)?[: ]+)?ED-([a-zA-Z0-9_-]{24,128})$/i.exec(input);
   if (code) return {endpoint:personalEndpoint,key:code[1]};
   try {
     const url=new URL(input,location.href);
@@ -1540,7 +1542,7 @@ $('#connection').onsubmit=event=>{
 };
 function useInvite(value) {
   const target=parseInvite(value);
-  if (!target) return syncStatus('O link está sem a chave. No Em Dia já conectado, copie o código de acesso nas Configurações e cole aqui.');
+  if (!target) return syncStatus('O link está sem a chave. No Em Dia já conectado, toque em Mostrar código do iPhone e cole aqui o código que começa com ED-.');
   void connect(target,true);
 }
 $('#useInvite')?.addEventListener('click',()=>{
@@ -1559,10 +1561,18 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=40',location.href);
+  const url=new URL('./?v=41',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
+};
+$('#showAccessCode').onclick=()=>{
+  if (!connection?.key || connection.endpoint!==personalEndpoint) return;
+  const field=$('#visibleAccessCode');
+  field.value='ED-'+connection.key;
+  $('#accessCodePanel').hidden=false;
+  field.focus();
+  field.select();
 };
 $('#copyAccessCode').onclick=async ()=>{
   if (!connection?.key || connection.endpoint!==personalEndpoint) return;
@@ -1570,7 +1580,12 @@ $('#copyAccessCode').onclick=async ()=>{
   try {
     await navigator.clipboard.writeText(code);
     syncStatus('Código copiado. Cole no campo Link ou código de acesso do outro aparelho.');
-  } catch { prompt('Copie seu código privado',code); }
+  } catch {
+    const field=$('#visibleAccessCode');
+    field.focus();
+    field.select();
+    syncStatus('Código selecionado. Use a opção Copiar do seu aparelho.');
+  }
 };
 $('#disconnect').onclick=()=>{
   if (busy) return;
