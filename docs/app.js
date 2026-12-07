@@ -151,6 +151,10 @@ function list(rows) {
 function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
+function installmentSummary(rows, label, description) {
+  return '<div class="agenda-block"><h3>'+label+'</h3>'+alerts(rows,description)
+    +'<p class="installment-total"><span>Libera no orçamento após a última parcela</span><strong>'+money(sum(rows))+'</strong></p></div>';
+}
 function syncCalendarMonth() {
   const next = today().slice(0,7);
   if (next===calendarMonth) return false;
@@ -186,7 +190,10 @@ function render() {
   const due = debts.filter(row=>!row.paid);
   if (page==='inicio') {
     const final = debts.filter(row=>row.total>1 && row.current===row.total);
-    const soon = debts.filter(row=>row.total>1 && row.total-row.current===1);
+    const soon = debts.filter(row=>row.total>1 && row.total-row.current===1).flatMap(row=>{
+      const last = relatedInstallments(row,data.rows).find(candidate=>candidate.current===row.total && candidate.date>row.date);
+      return last ? [last] : [];
+    });
     const coming = due.filter(row=>row.date>=today()).slice(0,5);
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
@@ -212,8 +219,8 @@ function render() {
       +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div></section>'
       +'<section class="section home-agenda"><div class="section-head"><h2>Agenda do mês</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
       +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</div>' : '')
-      +(final.length ? '<div class="agenda-block"><h3>Últimas parcelas</h3>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</div>' : '')
-      +(soon.length ? '<div class="agenda-block"><h3>Falta só mais uma</h3>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</div>' : '')
+      +(final.length ? installmentSummary(final,'Últimas parcelas',row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount)) : '')
+      +(soon.length ? installmentSummary(soon,'Falta só mais uma',row=>'Última parcela em '+dateLabel(row.date)+' · '+money(row.amount)) : '')
       +(!coming.length && !final.length && !soon.length ? '<p class="empty">Nenhum aviso neste mês.</p>' : '')+'</section>';
     return;
   }
@@ -601,6 +608,7 @@ function renderCards() {
       +'<div class="credit-usage"><dt>Comprometido</dt><dd>'+money(used)+'</dd>'
       +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')+'</div></dl>'
       +'<div class="credit-actions"><button data-card-limit="'+escape(card.id)+'" class="card-secondary">Editar</button>'
+      +(Number.isSafeInteger(limit) ? '<button data-card-increase="'+escape(card.id)+'" class="card-secondary">Registrar aumento</button>' : '')
       +'<button class="primary" data-card-purchase="'+escape(card.id)+'">+ Lançar compra</button></div></article>';
   });
   $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
@@ -642,13 +650,20 @@ $('#addCardForm')?.addEventListener('submit',async event=>{
   $('#addCardEditor').close();
   render();
 });
-function openCardLimit(card) {
+function openCardLimit(card,increase=false) {
   cardId = card.id;
   const value = limits[card.id] ?? card.limit;
-  $('#limitTitle').textContent = 'Editar · '+card.name;
+  $('#limitTitle').textContent = (increase ? 'Registrar aumento · ' : 'Editar · ')+card.name;
   const form = $('#cardLimitForm');
-  form.elements.limit.value = Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
-  openBrandEditor(form,()=>card.name,cardBrands[card.id]);
+  form.dataset.increase = String(increase);
+  $('#limitLabel').textContent = increase ? 'Valor do aumento em reais' : 'Limite total em reais';
+  form.elements.limit.value = !increase && Number.isSafeInteger(value) ? (value/100).toFixed(2).replace('.',',') : '';
+  form.elements.limit.required = increase;
+  form.elements.limit.placeholder = increase ? '0,00' : 'Opcional';
+  $('#limitPreview').hidden = !increase;
+  $('#limitPreview').textContent = increase ? 'Limite atual '+money(value) : '';
+  form.querySelector('[data-brand-editor]').hidden = increase;
+  if (!increase) openBrandEditor(form,()=>card.name,cardBrands[card.id]);
   $('#limitError').textContent = '';
   $('#cardLimitEditor').showModal();
 }
@@ -867,13 +882,40 @@ $('#saveDebtChat').addEventListener('click',async event=>{
     message(rows.length===1 ? 'Dívida lançada.' : rows.length+' parcelas lançadas.');
   } finally { button.disabled = false; }
 });
+$('#cardLimitForm')?.addEventListener('input',event=>{
+  const form = event.currentTarget;
+  if (form.dataset.increase!=='true') return;
+  const card = cardFor(cardId);
+  const current = limits[card.id] ?? card.limit;
+  const increase = parseCardAmount(form.elements.limit.value);
+  $('#limitPreview').textContent = Number.isSafeInteger(increase) && increase>0
+    ? 'Novo limite '+money(current+increase) : 'Limite atual '+money(current);
+});
 $('#cardLimitForm')?.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const raw = form.elements.limit.value.trim();
   const amount = raw ? parseCardAmount(raw) : null;
-  if ((raw && !Number.isFinite(amount)) || !cardFor(cardId)) {
+  const card = cardFor(cardId);
+  if ((raw && !Number.isFinite(amount)) || !card) {
     $('#limitError').textContent = 'Informe um limite válido, como 790,00.';
+    return;
+  }
+  if (form.dataset.increase==='true') {
+    const current = limits[cardId] ?? card.limit;
+    if (!Number.isSafeInteger(current) || !Number.isSafeInteger(amount) || amount<=0 || current+amount>100000000000) {
+      $('#limitError').textContent = 'Informe um aumento válido.';
+      return;
+    }
+    try {
+      await updateDetails({limits:{...limits,[cardId]:current+amount}});
+    } catch(error) {
+      $('#limitError').textContent = error.message || 'Não foi possível sincronizar.';
+      return;
+    }
+    $('#cardLimitEditor').close();
+    render();
+    message('Aumento de '+money(amount)+' registrado.');
     return;
   }
   const next = {...limits,[cardId]:amount};
@@ -1405,8 +1447,8 @@ $('#view').onclick=event=>{
     openInvestment(button.dataset.investment);
     return;
   }
-  const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId,cardLimit,cardPurchase}=button.dataset;
-  if (cardLimit) { openCardLimit(cardFor(cardLimit)); return; }
+  const {add,edit:editId,toggle,period:nextPeriod,bankId:accountId,cardLimit,cardIncrease,cardPurchase}=button.dataset;
+  if (cardLimit || cardIncrease) { openCardLimit(cardFor(cardLimit || cardIncrease),!!cardIncrease); return; }
   if (cardPurchase) { openPurchase(cardFor(cardPurchase)); return; }
   if (accountId || button.hasAttribute('data-bank-add')) {
     openBankEditor(accountId);
@@ -1513,7 +1555,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=37',location.href);
+  const url=new URL('./?v=38',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
