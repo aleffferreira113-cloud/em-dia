@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5fc"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=41"><link rel="manifest" href="manifest.webmanifest?v=41"><link rel="apple-touch-icon" href="icon.png?v=41">
-<link rel="stylesheet" href="style.css?v=41"><title>Em Dia</title>
-<script src="app.js?v=41" defer></script>
-<script src="access.js?v=41" defer></script>
-<script src="bank-import.js?v=41" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=42"><link rel="manifest" href="manifest.webmanifest?v=42"><link rel="apple-touch-icon" href="icon.png?v=42">
+<link rel="stylesheet" href="style.css?v=42"><title>Em Dia</title>
+<script src="app.js?v=42" defer></script>
+<script src="access.js?v=42" defer></script>
+<script src="bank-import.js?v=42" defer></script>
 </head>
 <body>
 <main id="personalAccess" class="personal-access">
@@ -27,7 +27,7 @@
 </section>
 </main>
 <div class="app">
-<header><a class="brand" href="#inicio"><span class="logo">✓</span> Em Dia</a><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon" aria-label="Compartilhamento e backup">⚙</button></div></header>
+<header><a class="brand" href="#inicio"><span class="logo">✓</span> Em Dia</a><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
 <main>
 <div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1 id="month"></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
 <div id="notice" role="status"></div><div id="view"></div>
@@ -147,6 +147,14 @@
 <template id="contributionTemplate">
 <div class="contribution-row"><div class="fields"><label>Data do aporte <input type="date" name="lotDate" min="1986-03-06" required></label><label>Valor aplicado <input inputmode="decimal" name="lotAmount" required placeholder="0,00"></label></div><button type="button" class="danger">Remover aporte</button></div>
 </template>
+<dialog id="profileDialog" aria-labelledby="profileTitle"><form id="profileForm">
+<div class="dialog-head"><h2 id="profileTitle">Meu perfil</h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
+<label>Como quer ser chamado? <input name="displayName" autocomplete="nickname" maxlength="40" placeholder="Seu nome"></label>
+<p class="note">Seu nome aparece no início do app neste aparelho.</p>
+<p class="form-error" id="profileStatus" role="status"></p>
+<div class="actions"><button class="primary">Salvar perfil</button></div>
+<button type="button" id="profileSettings" class="profile-settings card-secondary">Configurações, acesso e backup <span aria-hidden="true">›</span></button>
+</form></dialog>
 <dialog id="config"><div class="dialog-head"><h2>Configurações</h2><button class="icon close" aria-label="Fechar">×</button></div>
 <div id="personalAccessSettings" hidden>
 <div class="tools"><button id="registerAccessPasskey" type="button">Cadastrar Face ID</button><button id="lockPersonalAccess" type="button">Sair e bloquear</button></div>
