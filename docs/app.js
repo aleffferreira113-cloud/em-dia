@@ -580,11 +580,16 @@ function renderCards() {
     const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
     const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
     const info = brandFor(card.name,cardBrands[card.id]);
-    return '<article class="panel credit-card branded-card" style="--bank-color:'+info.color+'"><div class="section-head"><div class="brand-heading">'+brandBadge(info)+'<div><h2>'+escape(card.name)+'</h2><small>Vence dia '+card.day+'</small></div></div>'
-      +'<button data-card-limit="'+card.id+'" class="card-secondary">Editar</button></div>'
-      +'<dl class="credit-metrics"><div><dt>Limite total</dt><dd>'+amount+'</dd></div><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
-      +'<div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Fatura em aberto no mês</dt><dd>'+money(invoice)+'</dd></div></dl>'
-      +'<button class="primary" data-card-purchase="'+card.id+'">+ Lançar compra</button></article>';
+    const percent = Number.isSafeInteger(limit) && limit>0 ? Math.min(100,Math.round(100*used/limit)) : null;
+    return '<article class="panel credit-card branded-card" style="--bank-color:'+info.color+'">'
+      +'<div class="credit-face"><div class="brand-heading">'+brandBadge(info)+'<div><h2>'+escape(card.name)+'</h2><small>Vence dia '+escape(card.day)+'</small></div></div>'
+      +'<p class="invoice-label">Fatura em aberto no mês</p><strong class="invoice-amount">'+money(invoice)+'</strong></div>'
+      +'<dl class="credit-metrics"><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
+      +'<div><dt>Limite total</dt><dd>'+amount+'</dd></div>'
+      +'<div class="credit-usage"><dt>Comprometido</dt><dd>'+money(used)+'</dd>'
+      +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')+'</div></dl>'
+      +'<div class="credit-actions"><button data-card-limit="'+escape(card.id)+'" class="card-secondary">Editar</button>'
+      +'<button class="primary" data-card-purchase="'+escape(card.id)+'">+ Lançar compra</button></div></article>';
   });
   $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
     +'<p class="note">Os cartões e os limites sincronizam pelo link compartilhado. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
@@ -1479,7 +1484,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=33',location.href);
+  const url=new URL('./?v=35',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
