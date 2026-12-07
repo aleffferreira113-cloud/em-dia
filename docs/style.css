@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=35") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=36") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -393,4 +393,28 @@ nav button[aria-current="page"] { background: #dff2eb; color: #0c5948; }
 @media(prefers-reduced-transparency:reduce) {
   nav { background: #fff; }
   .home-overview,.hero.bank-total,.credit-face { background: #163c4e; }
+}
+.home-shortcuts { margin-top: 14px; }
+.home-shortcuts .quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 8px;
+  margin: 0;
+}
+.home-shortcuts .quick-actions button {
+  justify-content: flex-start;
+  background: var(--paper);
+  border-color: var(--line);
+  border-radius: 12px;
+  min-height: 48px;
+}
+.home-shortcuts .quick-actions button:hover { background: var(--accent-soft); }
+.home-agenda { background: var(--paper); border: 1px solid var(--line); border-radius: 17px; padding: 5px 15px 14px; }
+.home-agenda>.section-head { margin-bottom: 0; }
+.agenda-block { margin-top: 8px; }
+.agenda-block + .agenda-block { margin-top: 14px; }
+.agenda-block h3 { margin: 0 0 4px; font-size: .9rem; color: var(--muted); }
+.agenda-block .panel { background: var(--surface); border: 0; }
+@media(max-width:600px) {
+  .home-shortcuts .quick-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

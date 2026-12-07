@@ -191,21 +191,18 @@ function render() {
     }
     $('#view').innerHTML = '<section class="home-overview" aria-label="Resumo do mês"><h2>Falta pagar</h2><strong>'+money(sum(due))+'</strong>'
       +'<p class="home-count">'+due.length+' '+(due.length===1?'conta em aberto':'contas em aberto')+'</p>'
-      +'<div class="quick-actions" aria-label="Atalhos">'
+      +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
+      +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
+      +'<section class="section home-shortcuts" aria-label="Atalhos"><div class="quick-actions">'
       +'<button data-debt-chat><span aria-hidden="true">✎</span>Lançar por chat</button>'
       +'<button data-add="income"><span aria-hidden="true">↙</span>Novo ganho</button>'
       +'<button '+(banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
-      +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div>'
-      +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
-      +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
-      +'<section class="section home-due"><div class="section-head"><h2>Próximos vencimentos</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
-      +alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</section>'
-      +'<div class="dashboard-grid">'
-      +'<section class="section"><div class="section-head"><h2>Últimas parcelas</h2></div>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</section>'
-      +'<section class="section"><div class="section-head"><h2>Falta só mais uma</h2></div>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</section></div>';
-    if (month==='2026-12' && debts.some(row=>row.id.startsWith('print-'))) {
-      $('#view').insertAdjacentHTML('beforeend','<p class="note">Importação dos prints de dezembro. Os lançamentos visíveis correspondem ao saldo em aberto. O app anterior registrava mais R$ 905,23 em despesas sem detalhes nos prints.</p>');
-    }
+      +'<button data-open-page="cartoes"><span aria-hidden="true">▱</span>Cartões</button></div></section>'
+      +'<section class="section home-agenda"><div class="section-head"><h2>Agenda do mês</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
+      +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</div>' : '')
+      +(final.length ? '<div class="agenda-block"><h3>Últimas parcelas</h3>'+alerts(final,row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount))+'</div>' : '')
+      +(soon.length ? '<div class="agenda-block"><h3>Falta só mais uma</h3>'+alerts(soon,row=>'Última parcela em '+dateLabel(shifted(row.date,1))+' · '+money(row.amount))+'</div>' : '')
+      +(!coming.length && !final.length && !soon.length ? '<p class="empty">Nenhum aviso neste mês.</p>' : '')+'</section>';
     return;
   }
   if (page==='dividas') {
@@ -1484,7 +1481,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=35',location.href);
+  const url=new URL('./?v=36',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
