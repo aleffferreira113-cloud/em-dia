@@ -1,14 +1,31 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="access-pending">
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5fc"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=32"><link rel="manifest" href="manifest.webmanifest?v=32"><link rel="apple-touch-icon" href="icon.png?v=32">
-<link rel="stylesheet" href="style.css?v=32"><title>Em Dia</title>
-<script src="app.js?v=32" defer></script>
-<script src="bank-import.js?v=32" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=33"><link rel="manifest" href="manifest.webmanifest?v=33"><link rel="apple-touch-icon" href="icon.png?v=33">
+<link rel="stylesheet" href="style.css?v=33"><title>Em Dia</title>
+<script src="app.js?v=33" defer></script>
+<script src="access.js?v=33" defer></script>
+<script src="bank-import.js?v=33" defer></script>
 </head>
 <body>
+<main id="personalAccess" class="personal-access">
+<section class="hero access-panel">
+<div class="brand"><span class="logo">✓</span> Em Dia</div>
+<h1 id="accessTitle">Acesso ao Em Dia</h1>
+<p class="note" id="accessDescription">Conferindo o acesso…</p>
+<form id="accessForm" hidden>
+<label id="accessCodeLabel" hidden>Código de ativação <input name="code" autocapitalize="off" spellcheck="false" autocomplete="off" maxlength="43"></label>
+<label>Login <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" required></label>
+<label>Senha <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+<button class="primary" id="accessSubmit">Entrar</button>
+</form>
+<button id="accessPasskey" type="button" class="primary" hidden>Entrar com Face ID</button>
+<button id="retryAccess" type="button" class="card-secondary" hidden>Tentar novamente</button>
+<p class="form-error" id="accessStatus" role="status"></p>
+</section>
+</main>
 <div class="app">
 <header><a class="brand" href="#inicio"><span class="logo">✓</span> Em Dia</a><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon" aria-label="Compartilhamento e backup">⚙</button></div></header>
 <main>
@@ -130,7 +147,11 @@
 <template id="contributionTemplate">
 <div class="contribution-row"><div class="fields"><label>Data do aporte <input type="date" name="lotDate" min="1986-03-06" required></label><label>Valor aplicado <input inputmode="decimal" name="lotAmount" required placeholder="0,00"></label></div><button type="button" class="danger">Remover aporte</button></div>
 </template>
-<dialog id="config"><div class="dialog-head"><h2>Compartilhamento</h2><button class="icon close" aria-label="Fechar">×</button></div>
+<dialog id="config"><div class="dialog-head"><h2>Configurações</h2><button class="icon close" aria-label="Fechar">×</button></div>
+<div id="personalAccessSettings" hidden>
+<div class="tools"><button id="registerAccessPasskey" type="button">Cadastrar Face ID</button><button id="lockPersonalAccess" type="button">Sair e bloquear</button></div>
+<p class="note" id="passkeySettingStatus" role="status"></p>
+</div>
 <div id="inviteForm"><label>Link de acesso <input id="inviteInput" name="invite" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Cole o link compartilhado" required></label><button id="useInvite" type="button" class="primary">Usar link de acesso</button></div>
 <div id="connectionStatus" role="status"></div>
 <details class="connection-details"><summary>Configurar com URL e chave</summary>

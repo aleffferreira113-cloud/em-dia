@@ -26,13 +26,20 @@ function doPost(event) {
     if (content.length > 4000000) return json_({ok:false,error:'Arquivo grande demais.'});
     const request = JSON.parse(content);
     const properties = PropertiesService.getScriptProperties();
-    const key = properties.getProperty('ACCESS_KEY');
-    if (!key || typeof request.key !== 'string' || request.key !== key) {
-      return json_({ok:false,error:'Chave de acesso inválida.'});
-    }
-    if (!['read','save'].includes(request.action)) return json_({ok:false,error:'Operação inválida.'});
+    if (!request || typeof request.action!=='string') return json_({ok:false,error:'Operação inválida.'});
+    if (request.action==='auth_status') return json_(accessResponse_(request,properties));
     locked = lock.tryLock(8000);
     if (!locked) return json_({ok:false,error:'O app está ocupado. Tente de novo.'});
+    if (request.action.startsWith('auth_')) return json_(accessResponse_(request,properties));
+    if (properties.getProperty('AUTH_PASSWORD')) {
+      if (!accessSession_(request.token,properties)) {
+        return json_({ok:false,code:'AUTH_REQUIRED',error:'Entre no Em Dia para acessar os dados.'});
+      }
+    } else {
+      const key = properties.getProperty('ACCESS_KEY');
+      if (!key || !sameAccessValue_(key,request.key)) return json_({ok:false,error:'Chave de acesso inválida.'});
+    }
+    if (!['read','save'].includes(request.action)) return json_({ok:false,error:'Operação inválida.'});
     const saved = properties.getProperties();
     const revision = Number(saved.DATA_REVISION || 0);
     const active = saved.DATA_SLOT || 'A';
