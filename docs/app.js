@@ -28,7 +28,6 @@ let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:
 let calendarMonth = month;
 let period = '05';
 let page = '';
-let statementFilter = 'all';
 const profileNameKey = 'em-dia-profile-name';
 let profileName = localStorage.getItem(profileNameKey) || '';
 let edit = null;
@@ -180,7 +179,7 @@ function render() {
     return;
   }
   if (page === 'cartoes') {
-    renderCards(detailId);
+    renderCards();
     return;
   }
   if (page === 'bancos' || page === 'extrato') {
@@ -607,21 +606,15 @@ function savedBrand(form) {
   const value = form.querySelector('[data-brand-editor]').readAppearance();
   return value.institution || value.color || value.logo ? value : undefined;
 }
-function renderCards(id) {
-  const selected = cardFor(id);
-  const cards = selected ? [selected] : [...defaultCards,...customCards];
-  const content = cards.map(card => {
-    const purchases = data.rows.filter(row=>row.cardId===card.id);
-    const open = purchases.filter(row=>!row.paid);
+function renderCards() {
+  const content = [...defaultCards,...customCards].map(card => {
+    const open = data.rows.filter(row => cardFor(row.cardId)?.id === card.id && !row.paid);
     const used = sum(open);
     const invoice = sum(open.filter(row => row.date.startsWith(month+'-')));
     const limit = limits[card.id] ?? card.limit;
     const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
     const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
     const info = brandFor(card.name,cardBrands[card.id]);
-    if (!selected) return '<button class="card-overview brand-heading" style="--bank-color:'+info.color+'" data-open-page="cartoes/'+escape(card.id)+'">'
-      +brandBadge(info)+'<span><strong>'+escape(card.name)+'</strong><small>Vence dia '+escape(card.day)+' · Livre '+available+'</small></span>'
-      +'<span class="card-overview-value"><strong>'+money(invoice)+'</strong><small>Fatura em aberto</small></span><span aria-hidden="true">›</span></button>';
     const percent = Number.isSafeInteger(limit) && limit>0 ? Math.min(100,Math.round(100*used/limit)) : null;
     return '<article class="panel credit-card branded-card" style="--bank-color:'+info.color+'">'
       +'<div class="credit-face"><div class="brand-heading">'+brandBadge(info)+'<div><h2>'+escape(card.name)+'</h2><small>Vence dia '+escape(card.day)+'</small></div></div>'
@@ -632,14 +625,9 @@ function renderCards(id) {
       +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')+'</div></dl>'
       +'<div class="credit-actions"><button data-card-limit="'+escape(card.id)+'" class="card-secondary">Editar</button>'
       +(Number.isSafeInteger(limit) ? '<button data-card-increase="'+escape(card.id)+'" class="card-secondary">Registrar aumento</button>' : '')
-      +'<button class="primary" data-card-purchase="'+escape(card.id)+'">+ Lançar compra</button></div></article>'
-      +'<section class="section"><h2>Compras na fatura do mês</h2>'+list(purchases.filter(row=>row.date.startsWith(month+'-')))+'</section>';
+      +'<button class="primary" data-card-purchase="'+escape(card.id)+'">+ Lançar compra</button></div></article>';
   });
-  if (selected) {
-    $('#view').innerHTML = '<button class="home-link detail-back" data-open-page="cartoes">‹ Meus cartões</button>'+content.join('');
-    return;
-  }
-  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="card-overviews">'+content.join('')+'</div>'
+  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
     +'<p class="note">Os cartões e os limites sincronizam pelo link compartilhado. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
 }
 function parseCardAmount(value) {
@@ -1037,31 +1025,24 @@ function renderStatement() {
   const received = sum(incomes.filter(row=>row.paid));
   const spent = sum(movements.filter(outgoing));
   const timeline = [
-    ...incomes.map(row=>({date:row.date,kind:'income',html:entryRow(row,true)})),
+    ...incomes.map(row=>({date:row.date,html:entryRow(row,true)})),
     ...movements.map(row=>{
       const debit = outgoing(row);
       const type = row.kind==='pix' ? 'Pix enviado' : 'Outra saída';
       const title = debit ? row.description || type : row.from+' → '+row.to;
       const detail = debit ? type+' · '+row.from : 'Transferência entre contas';
-      return {date:row.date,kind:debit?'out':'transfer',html:'<div class="row"><span class="statement-symbol" aria-hidden="true">'+(debit?'↗':'⇄')+'</span>'
+      return {date:row.date,html:'<div class="row"><span class="statement-symbol" aria-hidden="true">'+(debit?'↗':'⇄')+'</span>'
         +'<div class="row-text"><span>'+escape(title)+'</span><small>'+dateLabel(row.date)+' · '+escape(detail)+'</small></div>'
         +'<b class="'+(debit?'bank-debit':'')+'">'+(debit?'−':'')+money(row.amount)+'</b></div>'};
     })
-  ].filter(row=>statementFilter==='all' || row.kind===statementFilter).sort((a,b)=>b.date.localeCompare(a.date));
-  const byDay = timeline.reduce((days,row)=>{
-    if (!days.has(row.date)) days.set(row.date,[]);
-    days.get(row.date).push(row);
-    return days;
-  },new Map());
-  const filters = [['all','Tudo'],['income','Entradas'],['out','Saídas'],['transfer','Transferências']];
+  ].sort((a,b)=>b.date.localeCompare(a.date));
   $('#view').innerHTML = bankTabs()+'<section class="section"><div class="section-head"><h2>Extrato</h2></div>'
     +'<dl class="statement-summary"><div><dt>Entradas recebidas</dt><dd class="bank-credit">'+money(received)+'</dd></div>'
     +'<div><dt>Saídas registradas</dt><dd>'+money(spent)+'</dd></div></dl>'
     +'<div class="bank-movement-actions"><button class="primary" data-add="income">+ Nova entrada</button>'
     +(banks.length ? '<button class="card-secondary" data-bank-out>Registrar saída</button>' : '')
     +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer>Transferir entre contas</button>' : '')
-    +'</div><div class="tabs statement-filters" aria-label="Filtrar extrato">'+filters.map(([id,label])=>'<button data-statement-filter="'+id+'" class="'+(id===statementFilter?'selected':'')+'" aria-pressed="'+(id===statementFilter)+'">'+label+'</button>').join('')+'</div>'
-    +([...byDay].map(([date,rows])=>'<section class="statement-day"><h3>'+dateLabel(date)+'</h3><div class="panel">'+rows.map(row=>row.html).join('')+'</div></section>').join('') || empty('Nenhuma movimentação neste filtro.'))+'</section>';
+    +'</div><div class="panel">'+(timeline.length ? timeline.map(row=>row.html).join('') : empty('Nenhuma movimentação neste mês.'))+'</div></section>';
 }
 function openBankEditor(id) {
   const bank = banks.find(item => item.id === id);
@@ -1472,7 +1453,6 @@ $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
-  if (button.dataset.statementFilter) { statementFilter=button.dataset.statementFilter; renderStatement(); $('#view').querySelector('[aria-pressed="true"][data-statement-filter]')?.focus(); return; }
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-bank-out')) { openBankTransfer(true); return; }
@@ -1618,7 +1598,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=42',location.href);
+  const url=new URL('./?v=43',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
