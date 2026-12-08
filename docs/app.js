@@ -28,6 +28,13 @@ let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:
 let calendarMonth = month;
 let period = '05';
 let page = '';
+let menuChild = '';
+const entrySessionKey = 'em-dia-entered';
+let entered = sessionStorage.getItem(entrySessionKey)==='1';
+function finishEntry() {
+  entered=true;
+  try { sessionStorage.setItem(entrySessionKey,'1'); } catch {}
+}
 let homeMetric = 'due';
 let hideHomeAmounts = localStorage.getItem('em-dia-hide-home-amounts')==='true';
 const profileNameKey = 'em-dia-profile-name';
@@ -183,14 +190,20 @@ function dashboardIcon(name) {
 function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
-  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos'].includes(route) ? route : 'inicio';
-  const navPage = page==='extrato' ? 'bancos' : page;
+  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu'].includes(route) ? route : 'inicio';
+  const showEntry = page==='inicio' && !entered && !connection?.token;
+  $('#entryScreen').hidden=!showEntry;
+  document.documentElement.classList.toggle('entry-open',showEntry);
+  if (showEntry) return;
+  $('#pageBack').hidden=page==='inicio';
+  const navPage = page==='extrato' ? 'bancos' : page==='investimentos' ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
-  $('.month').classList.toggle('bank-month', ['bancos','investimentos'].includes(page));
+  $('.month').classList.toggle('bank-month', ['bancos','investimentos','menu'].includes(page));
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   $('#profileAvatar').textContent = profileName.split(/\s+/).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '◎';
+  if (page==='menu') { renderMenu(); return; }
   if (page === 'investimentos') {
     renderInvestments(detailId);
     return;
@@ -265,6 +278,20 @@ function render() {
     return;
   }
 
+}
+function renderMenu() {
+  $('#month').textContent='Menu';
+  const groups = [
+    ['Organizar contas','debt',[['Ver dívidas','data-open-page="dividas"'],['Lançar por mensagem','data-debt-chat'],['Registrar entrada','data-add="income"']]],
+    ['Cartões e bancos','card',[['Meus cartões','data-open-page="cartoes"'],['Contas bancárias','data-open-page="bancos"'],['Extrato','data-open-page="extrato"']]],
+    ['Investimentos','chart',[['Meus investimentos','data-open-page="investimentos"']]],
+    ['Perfil e configurações','bank',[['Meu perfil','data-open-profile'],['Acesso e backup','data-connect'],['Tela de entrada','data-return-entry']]]
+  ];
+  const open = new Set([...document.querySelectorAll('.menu-group[open]')].map(group=>group.dataset.menuGroup));
+  $('#view').innerHTML='<div class="menu-groups">'+groups.map(([title,icon,items],i)=>
+    '<details class="menu-group" data-menu-group="'+i+'"'+(open.has(String(i))?' open':'')+'><summary><span class="menu-icon">'+dashboardIcon(icon)+'</span>'+title+'<span class="menu-chevron" aria-hidden="true">⌄</span></summary>'
+    +'<div class="menu-children">'+items.map(([label,action])=>'<button type="button" '+action+'>'+label+'<span aria-hidden="true">›</span></button>').join('')
+    +'</div></details>').join('')+'</div>';
 }
 function renderRedemptions(items) {
   if (!items.length) return '';
@@ -1478,7 +1505,7 @@ $('#prev').onclick=()=>{month=shifted(month+'-01',-1).slice(0,7);render();};
 $('#next').onclick=()=>{month=shifted(month+'-01',1).slice(0,7);render();};
 document.querySelector('nav').onclick=event=>{
   const button = event.target.closest('[data-page]');
-  if (button) location.hash=button.dataset.page;
+  if (button) { menuChild=''; location.hash=button.dataset.page; }
 };
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
@@ -1497,7 +1524,18 @@ $('#view').onclick=event=>{
     return;
   }
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
-  if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
+  if (button.hasAttribute('data-open-profile')) { $('#settings').click(); return; }
+  if (button.hasAttribute('data-return-entry')) {
+    entered=false;
+    try { sessionStorage.removeItem(entrySessionKey); } catch {}
+    location.hash='inicio';
+    return;
+  }
+  if (button.dataset.openPage) {
+    if (page==='menu') menuChild=button.dataset.openPage;
+    location.hash=button.dataset.openPage;
+    return;
+  }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-bank-out')) { openBankTransfer(true); return; }
   if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
@@ -1532,10 +1570,34 @@ function updateConfig() {
   $('#accessCodePanel').hidden=true;
   $('#visibleAccessCode').value='';
 }
-function openSettings() {
+function openSettings(entry=false) {
   updateConfig();
-  $('#config').showModal();
+  const dialog=$('#config');
+  dialog.classList.toggle('entry-config',entry);
+  $('#configTitle').textContent=entry?'Entrar no Em Dia':'Configurações';
+  syncStatus('');
+  dialog.showModal();
+  if (entry) $('#inviteInput').focus();
 }
+$('#enterApp').onclick=()=>{
+  if (!connection?.key) { openSettings(true); return; }
+  finishEntry();
+  render();
+  void refresh();
+};
+$('#entryHelp').onclick=()=>{
+  const hint=$('#entryHint');
+  hint.hidden=!hint.hidden;
+  hint.textContent=connection?.key ? 'O acesso está salvo neste aparelho. Toque em Entrar para abrir seus lançamentos.'
+    : 'Em um aparelho já conectado, abra Meu perfil e escolha Configurações, acesso e backup para ver seu código.';
+  $('#entryHelp').setAttribute('aria-expanded',String(!hint.hidden));
+};
+$('#pageBack').onclick=()=>{
+  const [route,detailId]=location.hash.slice(1).split('/');
+  if (detailId && route==='investimentos') { location.hash='investimentos'; return; }
+  if (route===menuChild) { menuChild=''; location.hash='menu'; return; }
+  location.hash=route==='extrato' || route==='ganhos' ? 'bancos' : route==='investimentos' ? 'menu' : 'inicio';
+};
 $('#settings').onclick=()=>{
   $('#profileForm').elements.displayName.value=profileName;
   $('#profileStatus').textContent='';
@@ -1582,11 +1644,12 @@ async function connect(target, fromInvite = false) {
     if (!months.includes(month) && months.length) month=months.find(candidate=>candidate>=month) || months.at(-1);
     syncState='Sincronizado';
     setConnection({endpoint:target.endpoint,key:target.key});
+    finishEntry();
     await setData(result.data);
     updateConfig();
     syncStatus('Contas sincronizadas.');
     message('');
-    if (fromInvite) {
+    if (fromInvite || $('#config').classList.contains('entry-config')) {
       history.replaceState(null,'','#inicio');
       if ($('#inviteInput')) $('#inviteInput').value='';
       else $('#inviteForm')?.reset();
@@ -1642,7 +1705,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=47',location.href);
+  const url=new URL('./?v=48',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -1718,10 +1781,9 @@ $('#pasteBackup')?.addEventListener('submit',async event=>{
 function startLegacyAccess() {
   const invite=parseInvite(location.href);
   if (invite) {
-    updateConfig();
+    openSettings(true);
     const input=$('#inviteInput') || $('#inviteForm')?.elements?.invite;
     if (input) input.value=location.href;
-    $('#config').showModal();
     void connect(invite,true);
     return;
   }
