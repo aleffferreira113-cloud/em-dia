@@ -28,6 +28,8 @@ let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:
 let calendarMonth = month;
 let period = '05';
 let page = '';
+let homeMetric = 'due';
+let hideHomeAmounts = localStorage.getItem('em-dia-hide-home-amounts')==='true';
 const profileNameKey = 'em-dia-profile-name';
 let profileName = localStorage.getItem(profileNameKey) || '';
 let edit = null;
@@ -153,15 +155,30 @@ function list(rows) {
 function alerts(rows, message) {
   return '<div class="panel">'+(rows.map(row=>'<div class="alert"><span aria-hidden="true">'+(row.current===row.total&&row.total>1?'✓':'◷')+'</span><div><b>'+escape(row.name)+'</b><small>'+message(row)+'</small></div></div>').join('') || empty('Nenhum aviso neste mês.'))+'</div>';
 }
+const homeMoney = amount => hideHomeAmounts ? '••••' : money(amount);
 function installmentSummary(rows, label, description) {
   return '<div class="agenda-block"><h3>'+label+'</h3>'+alerts(rows,description)
-    +'<p class="installment-total"><span>Libera no orçamento após a última parcela</span><strong>'+money(sum(rows))+'</strong></p></div>';
+    +'<p class="installment-total"><span>Libera no orçamento após a última parcela</span><strong>'+homeMoney(sum(rows))+'</strong></p></div>';
 }
 function syncCalendarMonth() {
   const next = today().slice(0,7);
   if (next===calendarMonth) return false;
   calendarMonth = month = next;
   return true;
+}
+const dashboardPaths = {
+  debt:'<path d="M7 3h10l3 3v15H4V6a3 3 0 0 1 3-3Zm0 6h10M7 13h10m-10 4h7"/>',
+  income:'<path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/>',
+  transfer:'<path d="M3 8h16m-4-4 4 4-4 4m6 4H5m4-4-4 4 4 4"/>',
+  statement:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h4"/>',
+  card:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>',
+  bank:'<path d="M3 9h18L12 4 3 9Zm1 11h16M7 10v7m5-7v7m5-7v7"/>',
+  chart:'<path d="M4 5v15h16M7 15l4-4 3 2 6-7m-4 0h4v4"/>',
+  eye:'<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+  eyeOff:'<path d="m3 3 18 18M9.5 6.4A10 10 0 0 1 12 6c6 0 10 6 10 6a16 16 0 0 1-3.1 3.2M6.4 8a17 17 0 0 0-4.4 4s4 6 10 6a10 10 0 0 0 3-.5"/>'
+};
+function dashboardIcon(name) {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+dashboardPaths[name]+'</svg>';
 }
 function render() {
   syncCalendarMonth();
@@ -211,20 +228,32 @@ function render() {
         +'<button class="home-link" data-open-page="dividas">Abrir dívidas</button></div></section>';
       return;
     }
-    $('#view').innerHTML = (profileName ? '<p class="profile-greeting">Olá, '+escape(profileName)+'</p>' : '')
-      +'<section class="home-overview" aria-label="Resumo do mês"><h2>Falta pagar</h2><strong>'+money(sum(due))+'</strong>'
-      +'<p class="home-count">'+due.length+' '+(due.length===1?'conta em aberto':'contas em aberto')+'</p>'
-      +'<dl class="home-totals"><div><dt>Recebido</dt><dd>'+money(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+money(sum(incomes)-sum(debts))+'</dd></div></dl>'
-      +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+money(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div></section>'
-      +'<section class="section home-shortcuts" aria-label="Atalhos"><div class="quick-actions">'
-      +'<button data-debt-chat><span aria-hidden="true">✎</span>Lançar dívida</button>'
-      +'<button data-add="income"><span aria-hidden="true">↙</span>Registrar entrada</button>'
-      +'<button '+(banks.length>=2?'data-bank-transfer':'data-open-page="bancos"')+'><span aria-hidden="true">⇄</span>Transferir</button>'
-      +'</div></section>'
+    const bankView = homeMetric==='banks';
+    $('#view').innerHTML = '<section class="home-overview home-dashboard" aria-label="Resumo financeiro">'
+      +'<div class="dashboard-top">'+(profileName ? '<p>Olá, '+escape(profileName)+'</p>' : '<p>Visão geral</p>')
+      +'<button class="icon dashboard-eye" type="button" data-home-visibility aria-label="Ocultar valores no início" aria-pressed="'+hideHomeAmounts+'">'
+      +dashboardIcon(hideHomeAmounts?'eyeOff':'eye')+'</button></div>'
+      +'<div class="dashboard-focus"><h2>'+(bankView?'Saldo informado nos bancos':'Falta pagar no mês')+'</h2>'
+      +'<button class="dashboard-amount" data-open-page="'+(bankView?'bancos':'dividas')+'"><strong>'+homeMoney(bankView?sum(banks):sum(due))+'</strong><span aria-hidden="true">›</span></button>'
+      +'<div class="dashboard-switch" aria-label="Valor principal">'
+      +'<button data-home-metric="due" aria-pressed="'+!bankView+'">A pagar</button>'
+      +'<button data-home-metric="banks" aria-pressed="'+bankView+'">Em contas</button></div></div>'
+      +'<dl class="dashboard-totals"><div><dt>Recebido</dt><dd>'+homeMoney(received)+'</dd></div><div><dt>Saldo previsto</dt><dd>'+homeMoney(sum(incomes)-sum(debts))+'</dd></div>'
+      +'<div><dt>Contas em aberto</dt><dd>'+due.length+'</dd></div></dl>'
+      +'<div class="home-progress"><progress value="'+paidPercent+'" max="100" aria-label="Percentual pago no mês"></progress><p><span>'+homeMoney(paid)+' pagos</span><span>'+paidPercent+'%</span></p></div>'
+      +'<div class="dashboard-actions" aria-label="Atalhos">'+[
+        ['debt','Lançar dívida','data-debt-chat'],
+        ['income','Registrar entrada','data-add="income"'],
+        ['transfer','Transferir',banks.length>=2?'data-bank-transfer':'data-open-page="bancos"'],
+        ['statement','Ver extrato','data-open-page="extrato"']
+      ].map(([icon,label,action])=>'<button '+action+'><span>'+dashboardIcon(icon)+'</span>'+label+'</button>').join('')+'</div></section>'
+      +'<section class="section dashboard-areas"><h2>Suas finanças</h2><div class="dashboard-area-grid">'+[
+        ['dividas','debt','Dívidas'],['cartoes','card','Cartões'],['bancos','bank','Bancos'],['investimentos','chart','Investimentos']
+      ].map(([route,icon,label])=>'<button data-open-page="'+route+'"><span>'+dashboardIcon(icon)+'</span>'+label+'</button>').join('')+'</div></section>'
       +'<section class="section home-agenda"><div class="section-head"><h2>Agenda do mês</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
-      +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming,row=>dateLabel(row.date)+' · '+money(row.amount))+'</div>' : '')
-      +(final.length ? installmentSummary(final,'Últimas parcelas',row=>'Termina neste mês · '+dateLabel(row.date)+' · '+money(row.amount)) : '')
-      +(soon.length ? installmentSummary(soon,'Falta só mais uma',row=>'Última parcela em '+dateLabel(row.date)+' · '+money(row.amount)) : '')
+      +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming,row=>dateLabel(row.date)+' · '+homeMoney(row.amount))+'</div>' : '')
+      +(final.length ? installmentSummary(final,'Últimas parcelas',row=>'Termina neste mês · '+dateLabel(row.date)+' · '+homeMoney(row.amount)) : '')
+      +(soon.length ? installmentSummary(soon,'Falta só mais uma',row=>'Última parcela em '+dateLabel(row.date)+' · '+homeMoney(row.amount)) : '')
       +(!coming.length && !final.length && !soon.length ? '<p class="empty">Nenhum aviso neste mês.</p>' : '')+'</section>';
     return;
   }
@@ -1452,6 +1481,19 @@ document.querySelector('nav').onclick=event=>{
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.hasAttribute('data-home-visibility')) {
+    hideHomeAmounts=!hideHomeAmounts;
+    try { localStorage.setItem('em-dia-hide-home-amounts',String(hideHomeAmounts)); } catch {}
+    render();
+    $('[data-home-visibility]')?.focus({preventScroll:true});
+    return;
+  }
+  if (button.dataset.homeMetric) {
+    homeMetric=button.dataset.homeMetric;
+    render();
+    $('[data-home-metric][aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.dataset.openPage) { location.hash = button.dataset.openPage; return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
@@ -1598,7 +1640,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=45',location.href);
+  const url=new URL('./?v=46',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

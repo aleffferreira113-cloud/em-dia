@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=45") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=46") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -541,4 +541,93 @@ nav button[aria-current="page"] { background: #eeebfb; color: var(--accent); }
 @media (prefers-reduced-transparency: reduce) {
   header, nav { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .credit-face { background: #f6f4fa; }
+}
+
+/* Home dashboard */
+.home-overview.home-dashboard {
+  padding: clamp(14px, 4vw, 26px);
+  background: linear-gradient(153deg, #fbfffd, #f0f7f6 57%, #edf4f7);
+  border-color: #deeae7;
+}
+.dashboard-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dashboard-top p { color: #486260; font-size: .87rem; font-weight: 670; }
+.dashboard-eye {
+  border-radius: 50%;
+  border: 1px solid #fff;
+  background: #ffffffcf;
+  color: #235d58;
+  box-shadow: 0 3px 12px #28524c15;
+}
+.dashboard-eye[aria-pressed="true"] { background: #d9ebe8; }
+.dashboard-focus { display: grid; justify-items: center; text-align: center; margin: 7px 0 19px; }
+.dashboard-amount { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 8px; }
+.dashboard-amount strong {
+  font-size: clamp(2rem, 9vw, 3.45rem);
+  font-weight: 780;
+  letter-spacing: -.062em;
+  line-height: 1.14;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dashboard-amount span { color: #277368; font-size: 1.55rem; }
+.dashboard-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin-top: 10px;
+  background: #e5efee;
+  border: 1px solid #d9e8e6;
+  border-radius: 999px;
+}
+.dashboard-switch button { min-height: 44px; padding: 0 15px; border-radius: 999px; color: #385f59; font-size: .84rem; font-weight: 660; }
+.dashboard-switch [aria-pressed="true"] { color: #184e47; background: #fff; box-shadow: 0 1px 5px #254e4318; }
+.dashboard-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.dashboard-totals dt { color: #486260; font-size: .77rem; }
+.dashboard-totals dd { margin: 4px 0 0; font-size: clamp(.84rem, 3.4vw, 1.02rem); font-weight: 730; overflow-wrap: anywhere; }
+.dashboard-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  text-align: center;
+  margin-top: 16px;
+}
+.dashboard-actions button, .dashboard-area-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  font-size: clamp(.72rem, 2.9vw, .9rem);
+  font-weight: 650;
+  line-height: 1.23;
+  text-wrap: balance;
+}
+.dashboard-actions button span, .dashboard-area-grid button span {
+  display: grid;
+  place-items: center;
+  color: #24665d;
+  background: #fff;
+  width: min(100%, 65px);
+  height: 48px;
+  border-radius: 16px;
+  border: 1px solid #e6efed;
+  box-shadow: 0 2px 6px #28524c0c;
+}
+.dashboard-actions button:hover span { background: #e2f0ed; }
+:is(.dashboard-eye, .dashboard-actions, .dashboard-area-grid) svg { width: 23px; height: 23px; }
+.dashboard-areas { padding-inline: clamp(2px, 1.5vw, 10px); }
+.dashboard-area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 13px; }
+.dashboard-area-grid button span { width: min(100%, 58px); height: 49px; }
+.dashboard-area-grid button:nth-child(1) span { background: #f4ebfe; color: #665287; border-color: #ede1fb; }
+.dashboard-area-grid button:nth-child(2) span { background: #e6f4ee; color: #326751; border-color: #d8ebe3; }
+.dashboard-area-grid button:nth-child(3) span { background: #ebf1fd; color: #38577f; border-color: #dce8fb; }
+.dashboard-area-grid button:nth-child(4) span { background: #fcf0e2; color: #87582f; border-color: #f4e4cf; }
+.dashboard-area-grid button:hover span { box-shadow: 0 3px 10px #39355623; }
+@media(max-width:799px) {
+  nav { border-radius: 28px; }
+  nav button { border-radius: 22px; }
+}
+@media(prefers-reduced-transparency:reduce) {
+  .home-overview.home-dashboard { background: #f1f7f6; }
+  .dashboard-eye { background: #fff; }
 }
