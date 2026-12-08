@@ -224,8 +224,10 @@ function render() {
         : 'Este acesso ainda não está conectado aos teus lançamentos.';
       const action = connection ? '<button data-retry-sync class="primary">Tentar sincronizar</button>'
         : '<button data-connect class="primary">Conectar com link de acesso</button>';
-      $('#view').innerHTML = '<section class="home-overview"><h2>'+status+'</h2><div class="empty-home-actions">'+action
-        +'<button class="home-link" data-open-page="dividas">Abrir dívidas</button></div></section>';
+      $('#view').innerHTML = '<section class="home-welcome" aria-labelledby="welcomeTitle"><div class="welcome-art" aria-hidden="true"><span>✓</span></div>'
+        +'<div class="welcome-controls"><h2 id="welcomeTitle">'+(connection?'Seus lançamentos':'Conecte seu Em Dia')+'</h2>'
+        +'<p>'+status+'</p><div class="empty-home-actions">'+action
+        +'<button class="home-link" data-open-page="dividas">Abrir dívidas</button></div></div></section>';
       return;
     }
     const bankView = homeMetric==='banks';
@@ -1640,7 +1642,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=46',location.href);
+  const url=new URL('./?v=47',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
