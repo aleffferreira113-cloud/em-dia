@@ -264,22 +264,21 @@ function restoreNavigation() {
 function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
-  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu','agenda','openfinance'].includes(route) ? route : 'inicio';
+  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu','agenda'].includes(route) ? route : 'inicio';
   document.documentElement.dataset.screen=page;
   if (!['cartoes','bancos','extrato'].includes(page)) setWalletTheme();
   $('#pageBack').hidden=page==='inicio';
-  const navPage = ['extrato','openfinance'].includes(page) ? 'bancos' : ['investimentos','agenda'].includes(page) ? 'menu' : page;
+  const navPage = page==='extrato' ? 'bancos' : ['investimentos','agenda'].includes(page) ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
-  const hasMonth=!['bancos','investimentos','menu','openfinance'].includes(page);
+  const hasMonth=!['bancos','investimentos','menu'].includes(page);
   $('.month').classList.toggle('bank-month',!hasMonth);
   $('#monthPickerButton').disabled=!hasMonth;
   if (!hasMonth) setMonthPicker(false);
   else if (!$('#monthPicker').hidden) renderMonthPicker();
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   renderProfileAvatar($('#profileAvatar'),profilePhoto);
-  if (page==='openfinance') { renderOpenFinance(); return; }
   if (page==='menu') { renderMenu(detailId); return; }
   if (page === 'investimentos') {
     renderInvestments(detailId);
@@ -387,8 +386,10 @@ function renderMenu(section) {
       ['Últimas parcelas','debt','data-open-page="agenda/final"'],['Falta só mais uma','chart','data-open-page="agenda/soon"'],
       ['Lançar por mensagem','statement','data-debt-chat'],['Registrar entrada','income','data-add="income"']]],
     ['contas','Cartões e bancos','card',[
-      ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"'],['Open Finance','transfer','data-open-page="openfinance"']]],
-    ['investimentos','Investimentos','chart',[['Meus investimentos','chart','data-open-page="investimentos"']]]
+      ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"']]],
+    ['investimentos','Investimentos','chart',[
+      ['Meus investimentos','chart','data-open-page="investimentos"'],
+      ...investmentSections.map(([id,title,icon])=>[title,icon,'data-open-page="investimentos/secao-'+id+'"'])]]
   ];
   const group=groups.find(([id])=>id===section);
   $('#month').textContent=group ? group[1] : 'Menu';
@@ -417,6 +418,8 @@ function renderRedemptions(items) {
 }
 function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
   $('#month').textContent = 'Meus investimentos';
+  const section = investmentSections.find(([key])=>id==='secao-'+key);
+  if (section) { renderInvestmentSection(section); return; }
   if (!investments.some(item=>item.id===id)) id=undefined;
   const total = investments.reduce((sum, item) => sum+item.balance,0);
   const groups = investments.reduce((map,item)=>{
@@ -466,15 +469,129 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
       +'<div><dt>Saldo líquido acompanhado</dt><dd>'+(liquid?money(net):'—')+'</dd></div></dl>' : '')
     +'</section>'
     +'<div class="investment-actions"><button class="primary" data-investment-add>+ Novo investimento</button>'
-    +(investments.some(item=>item.lots?.length) ? '<button class="file-button" data-refresh-cdi'+(cdiHistory.loading?' disabled':'')+'>Atualizar CDI</button>' : '')
+    +(investments.length ? '<button class="file-button" data-refresh-cdi'+(cdiHistory.loading?' disabled':'')+'>Atualizar CDI</button>' : '')
     +'<label class="file-button">Importar registros<input id="investmentImport" type="file" aria-label="Importar registros de investimentos" accept=".json,application/json"></label></div>'
-    +(cdiStatus?'<p class="note" role="status">'+cdiStatus+'</p>':'')
+    +(cdiStatus?'<p class="note" role="status">'+cdiStatus+'</p>':'')+investmentSectionMenu()
     +'<p id="investmentImportStatus" role="status"></p>'+(summary || '<div class="panel empty">Nenhum investimento cadastrado.</div>')+renderRedemptions(investments)
     +'<p class="note">O cálculo usa o CDI diário e os aportes cadastrados. O líquido considera IR e IOF para CDB/RDB tributável. O valor de resgate mostra o último valor informado no Em Dia.</p>';
   $('#investmentImport').onchange = importInvestments;
   void fetchCdiHistory();
 }
+const investmentSections = [
+  ['rendimentos','Rendimentos diários','chart'],
+  ['projecoes','Projeções','calendar'],
+  ['recomendacoes','Recomendações','debt'],
+  ['noticias','Notícias e guias','statement'],
+  ['liquidez','Disponível para resgate','bank']
+];
+function investmentSectionMenu() {
+  return '<div class="menu-tile-grid investment-menu">'+investmentSections.map(([id,title,icon])=>
+    '<button type="button" data-open-page="investimentos/secao-'+id+'"><span class="menu-tile-icon">'+dashboardIcon(icon)
+    +'</span>'+title+'<span aria-hidden="true">›</span></button>').join('')+'</div>';
+}
+function investmentArticle(title,body,url,label) {
+  return '<article class="investment-guide"><h3>'+title+'</h3><p>'+body+'</p>'
+    +(url?'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>':'')+'</article>';
+}
+function investmentGrossOnDay(item,day) {
+  const hasLots = item.lots?.length>0;
+  const lots = hasLots ? item.lots : item.trackingSince ? [{date:item.trackingSince,amount:item.balance}] : [];
+  if (!lots.length || lots.some(lot=>lot.date<cdiHistory.from)) return null;
+  let value=0;
+  for (const lot of lots) {
+    if (lot.date>=day.date) continue;
+    let balance=lot.amount;
+    for (const previous of cdiHistory.rates) {
+      if (previous.date>=day.date) break;
+      if (hasLots ? previous.date>=lot.date : previous.date>lot.date) balance*=1+previous.rate*item.cdi/100;
+    }
+    value+=balance*day.rate*item.cdi/100;
+  }
+  return lots.some(lot=>lot.date<day.date) ? Math.round(value) : null;
+}
+function renderDailyInvestments() {
+  const latest = cdiHistory.rates.at(-1);
+  const rows = investments.map(item=>({item,amount:latest ? investmentGrossOnDay(item,latest) : null}));
+  const tracked = rows.filter(row=>row.amount!==null);
+  const history = cdiHistory.rates.slice(-7).reverse().map(day=>{
+    const included=investments.map(item=>investmentGrossOnDay(item,day)).filter(amount=>amount!==null);
+    return included.length ? '<div><dt>'+dateToBcb(day.date)+' · '+included.length+' de '+investments.length+'</dt><dd>'+money(included.reduce((a,b)=>a+b,0))+'</dd></div>' : '';
+  }).join('');
+  return '<section class="wallet-overview-total"><h3>Rendimento bruto no último dia publicado</h3><strong>'
+    +(tracked.length?money(sum(tracked)):'—')+'</strong><small>'
+    +(latest?dateToBcb(latest.date)+' · '+tracked.length+' de '+investments.length+' investimentos':'Aguardando CDI publicado')+'</small></section>'
+    +'<button type="button" class="file-button" data-refresh-cdi '+(cdiHistory.loading?'disabled':'')+'>Atualizar CDI</button>'
+    +(cdiHistory.error?'<p class="note" role="status">Sem resposta do Banco Central. Valores disponíveis usam o último CDI carregado.</p>':'')
+    +rows.map(({item,amount})=>{
+      const accrued=accruedInvestment(item,latest?.date ?? today());
+      return '<article class="investment-guide"><h3>'+escape(item.product)+' · '+escape(item.bank)+'</h3>'
+        +'<p>'+(amount===null?(latest ? money(Math.round(item.balance*latest.rate*item.cdi/100))+' estimados por dia útil sobre o saldo informado' : 'Aguardando CDI') : money(amount)+' bruto no dia')+'</p>'
+        +(accrued?'<p>Acumulado bruto '+money(accrued.gross)+' · Líquido '+(accrued.net===null?'a informar':money(accrued.net))+'</p>':'')
+        +'<button class="home-link" type="button" data-investment="'+escape(item.id)+'">Editar aportes ou data do saldo ›</button></article>';
+    }).join('')
+    +(history?'<section class="investment-guide"><h3>Últimos dias com rendimento</h3><dl class="redemption-list">'+history+'</dl></section>':'')
+    +'<p class="note">O cálculo usa o CDI publicado pelo Banco Central. Para acompanhar, informe os aportes ou a data em que conferiu o saldo bruto. Finais de semana e dias ainda sem publicação ficam sem lançamento.</p>';
+}
+function projectInvestment(item,months,dailyRate) {
+  const base = accruedInvestment(item);
+  const since = item.trackingSince;
+  const factorSince = since && cdiHistory.from && since>=cdiHistory.from
+    ? cdiHistory.rates.reduce((factor,day)=>day.date>since && day.date<=today() ? factor*(1+day.rate*item.cdi/100) : factor,1) : 1;
+  const balance = base ? base.principal+base.gross : item.balance*factorSince;
+  const factor = (1+dailyRate*item.cdi/100)**(252*months/12);
+  return {balance:Math.round(balance*factor),gain:Math.round(balance*(factor-1))};
+}
+function renderInvestmentProjections() {
+  if (!investments.length) return empty('Cadastre um investimento para ver as projeções.');
+  const latest = cdiHistory.rates.at(-1);
+  if (!latest) return empty(cdiHistory.error?'O CDI não carregou. Tente atualizar.':'Buscando o CDI para calcular as projeções.')
+    +'<button type="button" class="file-button" data-refresh-cdi>Atualizar CDI</button>';
+  const annual = ((1+latest.rate)**252-1).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2});
+  return '<p class="note">Cenário bruto com CDI anualizado de '+annual+' a partir de '+dateToBcb(latest.date)
+    +'. Considera o saldo atual, a taxa de cada aplicação e CDI constante, sem novos aportes, resgates ou impostos. Use como referência.</p>'
+    +[6,12,24,36].map(months=>{
+      const values=investments.map(item=>({item,...projectInvestment(item,months,latest.rate)}));
+      const total=values.reduce((a,b)=>a+b.balance,0);
+      const gain=values.reduce((a,b)=>a+b.gain,0);
+      return '<section class="investment-guide"><h3>'+ (months===6?'6 meses':months===12?'1 ano':months/12+' anos')+'</h3>'
+        +'<strong class="investment-figure">'+money(total)+'</strong><p>Rendimento bruto estimado '+money(gain)+'</p>'
+        +'<details><summary>Ver por investimento</summary><dl class="redemption-list">'+values.map(({item,balance})=>
+          '<div><dt>'+escape(item.product)+' · '+escape(item.bank)+'</dt><dd>'+money(balance)+'</dd></div>').join('')+'</dl></details></section>';
+    }).join('');
+}
+function renderInvestmentSection([id,title]) {
+  $('#month').textContent=title;
+  let content;
+  if (id==='rendimentos') content=renderDailyInvestments();
+  if (id==='projecoes') content=renderInvestmentProjections();
+  if (id==='liquidez') {
+    const guarantee=investments.filter(item=>item.guarantee);
+    content=renderRedemptions(investments) || empty('Nenhum investimento cadastrado.');
+    if (guarantee.length) content+=investmentArticle('Vinculado ao cartão',
+      guarantee.length+' investimento(s) com garantia de cartão. Confira no banco quanto está liberado antes de contar com o resgate.');
+  }
+  if (id==='recomendacoes') content=[
+    investmentArticle('Comece pela reserva','Escolha um valor inicial que caiba no seu orçamento. Para imprevistos, priorize acesso rápido ao dinheiro e entenda o prazo de resgate.','https://www.gov.br/investidor/pt-br/investir/antes-de-investir/defina-seus-objetivos/emergencias-e-aposentadoria','Ler guia da CVM'),
+    investmentArticle('Compare pelo líquido','Antes de trocar de aplicação, compare o que sobra depois dos impostos e veja se existe carência. Um percentual maior do CDI pode vir com outras condições.'),
+    investmentArticle('Confira o que está preso no cartão','Se uma aplicação serve de garantia, confira o valor realmente disponível para saque antes de incluí-la na reserva.')
+  ].join('');
+  if (id==='noticias') content=[
+    investmentArticle('Selic e o rendimento da renda fixa','Em 4 de novembro de 2026, o Copom manteve a Selic em 13,75% ao ano. Se o CDI cair, aplicações atreladas a ele tendem a render menos por dia. Confira no Banco Central se já saiu uma decisão mais recente.','https://www.bcb.gov.br/controleinflacao/comunicadoscopom/cronologicos','Ver comunicados recentes do Copom'),
+    investmentArticle('Como saber quando posso sacar?','Liquidez é o tempo para transformar a aplicação em dinheiro. No app do banco, procure por carência, vencimento e prazo de resgate.','https://www.gov.br/investidor/pt-br/investir/antes-de-investir/entenda-as-caracteristicas-dos-investimentos/liquidez','Entender liquidez com a CVM'),
+    investmentArticle('Por onde começar','Escolha um objetivo, defina quando vai precisar do dinheiro e compare produtos que encaixem nesse prazo.','https://www.gov.br/investidor/pt-br/investir/antes-de-investir','Ver os guias para iniciantes')
+  ].join('');
+  $('#view').innerHTML='<section class="wallet investment-section"><h2>'+title+'</h2>'+content+'</section>';
+  if (id==='rendimentos' || id==='projecoes') void fetchCdiHistory();
+}
 const cdiHistory = {from:'',rates:[],last:'',day:'',attempt:0,loading:false,error:false};
+try {
+  const saved = JSON.parse(localStorage.getItem('em-dia-cdi-history-v1'));
+  if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved.from) && Array.isArray(saved.rates) &&
+      saved.rates.length && saved.rates.at(-1).date===saved.last &&
+      saved.rates.every(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(row.rate))) {
+    Object.assign(cdiHistory,{from:saved.from,rates:saved.rates,last:saved.last});
+  }
+} catch {}
 function dateFromBcb(text) { return text.split('/').reverse().join('-'); }
 function dateToBcb(text) { return text.split('-').reverse().join('/'); }
 function validLot(lot) {
@@ -484,13 +601,15 @@ function validLot(lot) {
     new Date(lot.date).toISOString().slice(0,10)===lot.date;
 }
 async function fetchCdiHistory(force=false) {
-  const lots = investments.flatMap(item=>item.lots ?? []);
+  const lots = investments.flatMap(item=>item.lots?.length ? item.lots : item.trackingSince ? [{date:item.trackingSince}] : []);
+  if (!lots.length && investments.length) lots.push({date:today()});
   const now = today();
   if (!lots.length || cdiHistory.loading) return;
   const earliest = lots.reduce((date,lot)=>lot.date<date ? lot.date : date,lots[0].date);
-  const from = earliest.slice(0,4)+'-01-01';
+  const from = String(Math.min(Number(earliest.slice(0,4)),Number(now.slice(0,4))-1))+'-01-01';
   const elapsed = Date.now()-cdiHistory.attempt;
-  if (!force && cdiHistory.day===now && elapsed<60000) return;
+  if (!force && cdiHistory.day===now && cdiHistory.requestedFrom<=from && elapsed<60000) return;
+  cdiHistory.requestedFrom=from;
   if (!force && cdiHistory.day===now && cdiHistory.from && cdiHistory.from<=from && !cdiHistory.error && elapsed<900000) return;
   cdiHistory.day=now;
   cdiHistory.loading=true;
@@ -523,6 +642,7 @@ async function fetchCdiHistory(force=false) {
     const rates = result.flat().filter(row=>row.date<=now).sort((a,b)=>a.date.localeCompare(b.date));
     if (!rates.length) throw Error('O CDI ainda não foi publicado para o período.');
     Object.assign(cdiHistory,{from,rates,last:rates.at(-1).date});
+    try { localStorage.setItem('em-dia-cdi-history-v1',JSON.stringify({from,rates,last:cdiHistory.last})); } catch {}
   } catch {
     cdiHistory.error=true;
   } finally {
@@ -572,6 +692,8 @@ function openInvestment(id) {
   form.elements.cdi.value = item ? String(item.cdi).replace('.',',') : '100';
   form.elements.yield.value = decimal(item?.yield);
   form.elements.redeemable.value = decimal(item?.redeemable);
+  form.elements.trackingSince.value = item?.trackingSince ?? '';
+  form.elements.trackingSince.max = today();
   form.elements.guarantee.checked = item?.guarantee ?? false;
   form.elements.taxTreatment.value = item?.taxTreatment ?? '';
   $('#investmentContributions').replaceChildren();
@@ -591,6 +713,7 @@ function validInvestment(item) {
     && (item.netYield==null || cents(item.netYield))
     && (item.redemptionUpdatedAt===undefined || typeof item.redemptionUpdatedAt==='string' && Number.isFinite(Date.parse(item.redemptionUpdatedAt)))
     && [null,'bruto','líquido'].includes(item.yieldType) && typeof item.guarantee==='boolean'
+    && (item.trackingSince===undefined || validLot({amount:1,date:item.trackingSince}))
     && (item.lots===undefined || Array.isArray(item.lots) && item.lots.length<=300 && item.lots.every(validLot))
     && [undefined,'','fixed'].includes(item.taxTreatment);
 }
@@ -627,6 +750,7 @@ $('#investmentForm')?.addEventListener('submit',async event=>{
     id:investmentId ?? uniqueId(), bank:fields.bank.value.trim(),product:fields.product.value.trim(),
     balance:parseCardAmount(fields.balance.value),cdi:Number(fields.cdi.value.trim().replace(',','.')),
     yield:optional(fields.yield),yieldType:current?.yieldType ?? null,redeemable:optional(fields.redeemable),guarantee:fields.guarantee.checked,
+    ...(fields.trackingSince.value ? {trackingSince:fields.trackingSince.value} : {}),
     lots,taxTreatment:fields.taxTreatment.value,netYield:current?.netYield ?? null,
     redemptionUpdatedAt:current?.redemptionUpdatedAt
   };
@@ -1290,7 +1414,7 @@ function renderBanks() {
     const overview = banks.map(item=>walletOverviewRow('bank',item,getBrand(item),item.amount,'Saldo informado'));
     $('#view').innerHTML='<section class="wallet wallet-overview bank-wallet">'+top+'</section>'
       +walletOverview('Saldo total das contas',sum(banks),overview,'Nenhuma conta cadastrada.',
-        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+openFinanceShortcut()+'</section>';
+        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+'</section>';
     restoreWalletStrip(previous);
     return;
   }
@@ -2167,7 +2291,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=58',location.href);
+  const url=new URL('./?v=59',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -2280,131 +2404,3 @@ $('#reloadApp')?.addEventListener('click',()=>{
   location.replace(url.href);
 });
 
-let openFinanceState = {connections:null,message:'',needsKey:false,ready:false};
-let openFinanceKey = '';
-let openFinanceBusy = false;
-
-function openFinanceShortcut() {
-  return '<button type="button" class="open-finance-shortcut" data-open-page="openfinance"><span>'+dashboardIcon('transfer')
-    +'</span><span><b>Open Finance</b><small>Conectar um banco</small></span><span aria-hidden="true">›</span></button>';
-}
-function renderOpenFinance() {
-  $('#month').textContent='Open Finance';
-  const {connections,message:status,needsKey,ready} = openFinanceState;
-  $('#view').innerHTML='<section class="wallet open-finance"><div class="wallet-overview-total"><h3>Conexões bancárias</h3>'
-    +'<p>Escolha a instituição aqui e confirme o compartilhamento no seu banco.</p></div>'
-    +'<p role="status">'+escape(status)+'</p>'
-    +(needsKey ? '<form id="openFinanceKey"><label>Chave de proteção<input type="password" name="ownerKey" required autocomplete="off"></label><button class="primary">Desbloquear</button></form>' : '')
-    +'<div class="open-finance-actions">'+(ready?'<button type="button" class="primary" data-open-finance="connect">Conectar banco</button>':'')
-    +'<button type="button" class="card-secondary" data-open-finance="read">'+(ready?'Consultar conexões':'Verificar integração')+'</button></div>'
-    +(connections?.map((bank,bankIndex)=>'<section class="wallet-limits"><h3>'+escape(bank.name || 'Conexão temporariamente indisponível')+'</h3>'
-      +(bank.accounts?.map((account,index)=>'<div class="open-finance-account"><div><b>'+escape(account.name)+'</b><strong>'+money(account.balance)+'</strong>'
-      +(account.updatedAt || bank.updatedAt ? '<small>Atualizado em '+escape(openFinanceDate(account.updatedAt || bank.updatedAt))+'</small>':'')+'</div>'
-      +'<button type="button" class="card-secondary" data-open-finance="balance" data-bank-index="'+bankIndex+'" data-account-index="'+index+'">Consultar saldo no banco</button></div>').join('') || '')+'</section>').join('')
-      || (ready?empty('Nenhuma conta conectada.') : ''))+'</section>';
-  $('#openFinanceKey')?.addEventListener('submit',event=>{
-    event.preventDefault();
-    openFinanceKey=event.currentTarget.elements.ownerKey.value.trim();
-    void runOpenFinance('read');
-  });
-}
-function openFinanceDate(value) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(date) : 'horário indisponível';
-}
-async function openFinanceApi(action, details={}) {
-  if (!connection || !endpointValid(connection.endpoint)) throw new Error('Sincronize o Em Dia para usar o Open Finance.');
-  const result = await api(connection,{action:'pluggy_'+action,ownerKey:openFinanceKey,...details});
-  if (!result.ok) {
-    openFinanceState.needsKey=result.code==='PLUGGY_OWNER';
-    if (!result.code && result.error==='Operação inválida.') throw new Error('A integração com a Pluggy ainda precisa ser ativada no servidor.');
-    throw new Error(result.error || 'Não foi possível consultar a Pluggy.');
-  }
-  openFinanceState.needsKey=false;
-  return result;
-}
-async function runOpenFinance(action, button) {
-  if (openFinanceBusy) return;
-  openFinanceBusy=true;
-  if (button) button.disabled=true;
-  openFinanceState.message='Consultando a Pluggy…';
-  const status = $('.open-finance [role="status"]');
-  if (status) status.textContent=openFinanceState.message;
-  try {
-    if (action==='connect') {
-      const connect = await openFinanceApi('connect');
-      const itemId = await openPluggyWidget(connect);
-      if (!itemId) {
-        openFinanceState.message='Conexão cancelada.';
-        return;
-      }
-      await openFinanceApi('link',{itemId,flow:connect.flow});
-    }
-    if (action==='balance') {
-      const bank=openFinanceState.connections[Number(button.dataset.bankIndex)];
-      const account=bank.accounts[Number(button.dataset.accountIndex)];
-      const result=await openFinanceApi('balance',{itemId:bank.id,accountId:account.id});
-      account.balance=result.balance;
-      account.updatedAt=result.updatedAt;
-    } else {
-      openFinanceState.connections=(await openFinanceApi('read')).connections;
-    }
-    openFinanceState.ready=true;
-    openFinanceState.message=action==='connect'?'Banco conectado.':action==='balance'?'Saldo consultado agora.':'';
-  } catch (error) {
-    if (openFinanceState.needsKey) {
-      openFinanceKey='';
-      openFinanceState.ready=false;
-      openFinanceState.connections=null;
-    }
-    openFinanceState.message=error instanceof TypeError || error.name==='AbortError' ? 'A conexão demorou. Tente novamente.' : error.message;
-  } finally {
-    openFinanceBusy=false;
-    if (page==='openfinance') renderOpenFinance();
-  }
-}
-function openPluggyWidget({accessToken,connectorIds,flow}) {
-  return new Promise((resolve,reject)=>{
-    const dialog=document.createElement('dialog');
-    dialog.className='pluggy-dialog';
-    const close=document.createElement('button');
-    close.type='button';
-    close.textContent='Voltar ao Em Dia';
-    const iframe=document.createElement('iframe');
-    iframe.title='Conectar banco com Pluggy';
-    iframe.setAttribute('sandbox','allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
-    iframe.src='pluggy-connect.html?v=58';
-    let started=false;
-    const timer=setTimeout(()=>finish('Não foi possível abrir a conexão com a Pluggy.'),15000);
-    function finish(error,itemId) {
-      clearTimeout(timer);
-      window.removeEventListener('message',receive);
-      dialog.remove();
-      if (error) reject(new Error(error));
-      else resolve(itemId);
-    }
-    function receive(event) {
-      if (event.source!==iframe.contentWindow || event.origin!=='null') return;
-      const {type,itemId,flow:responseFlow}=event.data || {};
-      if (type==='em-dia-pluggy-ready' && !started) {
-        started=true;
-        clearTimeout(timer);
-        iframe.contentWindow.postMessage({type:'em-dia-pluggy-start',accessToken,connectorIds,flow},'*');
-      } else if (started && responseFlow===flow) {
-        if (type==='linked' && typeof itemId==='string') finish(null,itemId);
-        else if (type==='closed') finish();
-        else if (type==='error') finish('A Pluggy não concluiu a conexão. Tente novamente.');
-      }
-    }
-    window.addEventListener('message',receive);
-    close.addEventListener('click',()=>finish());
-    dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
-    dialog.append(close,iframe);
-    document.body.append(dialog);
-    dialog.showModal();
-  });
-}
-$('#view').addEventListener('click',event=>{
-  const button=event.target.closest('[data-open-finance]');
-  if (button) void runOpenFinance(button.dataset.openFinance,button);
-});

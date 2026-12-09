@@ -9,7 +9,7 @@ let photoLibrary;
 function loadPhotoLibrary() {
   if (!photoLibrary) photoLibrary = new Promise((resolve,reject)=>{
     const script = document.createElement('script');
-    script.src = 'vendor/tesseract/tesseract.min.js?v=58';
+    script.src = 'vendor/tesseract/tesseract.min.js?v=59';
     script.onload = resolve;
     script.onerror = ()=>{photoLibrary=null;script.remove();reject(Error('Não consegui carregar a leitura de imagens.'));};
     document.head.append(script);

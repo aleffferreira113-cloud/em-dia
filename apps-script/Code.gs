@@ -39,11 +39,6 @@ function doPost(event) {
       const key = properties.getProperty('ACCESS_KEY');
       if (!key || !sameAccessValue_(key,request.key)) return json_({ok:false,error:'Chave de acesso inválida.'});
     }
-    if (request.action.startsWith('pluggy_')) {
-      lock.releaseLock();
-      locked = false;
-      return json_(pluggy_(request,properties));
-    }
     if (!['read','save'].includes(request.action)) return json_({ok:false,error:'Operação inválida.'});
     const saved = properties.getProperties();
     const revision = Number(saved.DATA_REVISION || 0);

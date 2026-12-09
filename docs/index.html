@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="em-dia-icon.png?v=58"><link rel="manifest" href="manifest.webmanifest?v=58"><link rel="apple-touch-icon" href="em-dia-icon.png?v=58">
-<link rel="stylesheet" href="style.css?v=58"><title>Em Dia</title>
-<script src="app.js?v=58" defer></script>
-<script src="access.js?v=58" defer></script>
-<script src="bank-import.js?v=58" defer></script>
+<link rel="icon" type="image/png" href="em-dia-icon.png?v=59"><link rel="manifest" href="manifest.webmanifest?v=59"><link rel="apple-touch-icon" href="em-dia-icon.png?v=59">
+<link rel="stylesheet" href="style.css?v=59"><title>Em Dia</title>
+<script src="app.js?v=59" defer></script>
+<script src="access.js?v=59" defer></script>
+<script src="bank-import.js?v=59" defer></script>
 </head>
 <body>
 <main id="personalAccess" class="personal-access" hidden>
 <section class="hero access-panel">
-<div class="brand"><span class="logo"><img src="brand.svg?v=58" alt=""></span> Em Dia</div>
+<div class="brand"><span class="logo"><img src="brand.svg?v=59" alt=""></span> Em Dia</div>
 <h1 id="accessTitle">Acesso ao Em Dia</h1>
 <p class="note" id="accessDescription">Conferindo o acesso…</p>
 <form id="accessForm" hidden>
@@ -27,7 +27,7 @@
 </section>
 </main>
 <div class="app" inert>
-<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=58" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
+<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=59" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
 <main>
 <div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1><button type="button" id="monthPickerButton" aria-expanded="false" aria-controls="monthPicker"><span id="month">Visão geral</span><span class="month-caret" aria-hidden="true">⌄</span></button></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
 <section id="monthPicker" class="month-picker" aria-label="Escolher mês" hidden>
@@ -142,6 +142,8 @@
 <div class="fields"><label>Instituição <input name="bank" required maxlength="45" placeholder="Itaú"></label><label>Nome <input name="product" required maxlength="65" placeholder="Reserva"></label></div>
 <div class="fields"><label>Saldo informado <input name="balance" inputmode="decimal" required></label><label>Percentual do CDI <input name="cdi" inputmode="decimal" value="100" required></label></div>
 <div class="fields"><label>Rendimento informado <input name="yield" inputmode="decimal" placeholder="Opcional"></label><label>Líquido disponível para resgate <input name="redeemable" inputmode="decimal" placeholder="Opcional"></label></div>
+<label>Data do saldo informado <input type="date" name="trackingSince" min="1986-03-06"></label>
+<p class="note">Se você não tem as datas dos aportes, informe a data em que conferiu o saldo bruto. O acompanhamento começa após essa data.</p>
 <label class="check"><input name="guarantee" type="checkbox">Vinculado ao limite do cartão</label>
 <fieldset class="contributions">
 <legend>Aportes para acompanhar pelo CDI</legend>
