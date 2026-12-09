@@ -30,7 +30,12 @@ let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:
 let calendarMonth = month;
 let period = '05';
 let page = '';
-let menuChild = '';
+const pagePositions = new Map();
+let navigation = history.state?.emDia ?? {id:1,depth:0};
+let nextNavigationId = navigation.id;
+let navigationHash = location.hash;
+history.replaceState({...history.state,emDia:navigation},'');
+history.scrollRestoration='manual';
 let homeMetric = 'due';
 let hideHomeAmounts = localStorage.getItem('em-dia-hide-home-amounts')==='true';
 const profileNameKey = 'em-dia-profile-name';
@@ -192,6 +197,51 @@ const dashboardPaths = {
 function dashboardIcon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+dashboardPaths[name]+'</svg>';
 }
+function rememberPage() {
+  pagePositions.set(navigation.id,{
+    scroll:window.scrollY,strip:$('.wallet-selector')?.scrollLeft ?? 0,
+    month,calendarMonth,period,homeMetric,selectedCardId,selectedBankId
+  });
+}
+function showNavigation() {
+  const state=pagePositions.get(navigation.id);
+  if (state) {
+    if (state.calendarMonth===today().slice(0,7)) month=state.month;
+    ({period,homeMetric,selectedCardId,selectedBankId}=state);
+  }
+  render();
+  const strip=$('.wallet-selector');
+  if (strip) strip.scrollLeft=state?.strip ?? 0;
+  const id=navigation.id;
+  requestAnimationFrame(()=>{
+    if (navigation.id===id) window.scrollTo(0,state?.scroll ?? 0);
+  });
+}
+function navigate(route,{replace=false,viewMonth,viewPeriod}={}) {
+  const hash='#'+route;
+  const same=location.hash===hash;
+  if (!same) {
+    rememberPage();
+    navigation={id:++nextNavigationId,depth:navigation.depth+(replace?0:1)};
+    const method=replace?'replaceState':'pushState';
+    history[method]({emDia:navigation},'',hash);
+    navigationHash=hash;
+  }
+  if (viewMonth) month=viewMonth;
+  if (viewPeriod) period=viewPeriod;
+  if (same) render();
+  else showNavigation();
+}
+function restoreNavigation() {
+  const state=history.state?.emDia;
+  if (navigationHash===location.hash && state?.id===navigation.id) return;
+  rememberPage();
+  navigation=state ?? {id:++nextNavigationId,depth:0};
+  nextNavigationId=Math.max(nextNavigationId,navigation.id);
+  navigationHash=location.hash;
+  if (!state) history.replaceState({...history.state,emDia:navigation},'');
+  showNavigation();
+}
 function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
@@ -206,7 +256,7 @@ function render() {
   $('.month').classList.toggle('bank-month', ['bancos','investimentos','menu'].includes(page));
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   renderProfileAvatar($('#profileAvatar'),profilePhoto);
-  if (page==='menu') { renderMenu(); return; }
+  if (page==='menu') { renderMenu(detailId); return; }
   if (page === 'investimentos') {
     renderInvestments(detailId);
     return;
@@ -306,24 +356,28 @@ function renderDebtAgenda(agenda,filter) {
     +'<div class="debt-agenda-summary"><span class="menu-icon">'+dashboardIcon(icon)+'</span><div><h3>'+title+'</h3><p>'+totalLabel+'</p></div><strong>'+homeMoney(sum(rows))+'</strong></div>'
     +'<div class="debt-agenda-grid">'+(cards || empty('Nenhuma dívida nesta categoria para o mês escolhido.'))+'</div></section>';
 }
-function renderMenu() {
-  $('#month').textContent='Menu';
+function renderMenu(section) {
   const groups = [
-    ['Dívidas','debt',[
+    ['dividas','Dívidas','debt',[
       ['Ver dívidas','debt','data-open-page="dividas"'],['Próximos vencimentos','calendar','data-open-page="agenda/coming"'],
       ['Últimas parcelas','debt','data-open-page="agenda/final"'],['Falta só mais uma','chart','data-open-page="agenda/soon"'],
       ['Lançar por mensagem','statement','data-debt-chat'],['Registrar entrada','income','data-add="income"']]],
-    ['Cartões e bancos','card',[
+    ['contas','Cartões e bancos','card',[
       ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"']]],
-    ['Investimentos','chart',[['Meus investimentos','chart','data-open-page="investimentos"']]]
+    ['investimentos','Investimentos','chart',[['Meus investimentos','chart','data-open-page="investimentos"']]]
   ];
-  const open = new Set([...document.querySelectorAll('.menu-group[open]')].map(group=>group.dataset.menuGroup));
-  const shortcuts='<div class="menu-personal"><button type="button" data-open-profile><span class="menu-icon">'+dashboardIcon('profile')+'</span>Meu perfil</button>'
+  const group=groups.find(([id])=>id===section);
+  $('#month').textContent=group ? group[1] : 'Menu';
+  if (group) {
+    const [,title,icon,items]=group;
+    $('#view').innerHTML='<section class="submenu" aria-label="'+title+'"><div class="submenu-symbol">'+dashboardIcon(icon)+'</div>'
+      +'<div class="menu-tile-grid">'+items.map(([label,symbol,action])=>'<button type="button" '+action+'><span class="menu-tile-icon">'+dashboardIcon(symbol)+'</span>'+label+'</button>').join('')+'</div></section>';
+    return;
+  }
+  $('#view').innerHTML='<div class="menu-personal menu-pages">'+groups.map(([id,title,icon])=>
+    '<button type="button" data-open-page="menu/'+id+'"><span class="menu-icon">'+dashboardIcon(icon)+'</span>'+title+'<span class="menu-page-arrow" aria-hidden="true">›</span></button>').join('')
+    +'<button type="button" data-open-profile><span class="menu-icon">'+dashboardIcon('profile')+'</span>Meu perfil</button>'
     +'<button type="button" data-connect><span class="menu-icon">'+dashboardIcon('settings')+'</span>Configurações</button></div>';
-  $('#view').innerHTML='<div class="menu-groups">'+shortcuts+groups.map(([title,icon,items],i)=>
-    '<details class="menu-group" data-menu-group="'+i+'"'+(open.has(String(i))?' open':'')+'><summary><span class="menu-icon">'+dashboardIcon(icon)+'</span>'+title+'<span class="menu-chevron" aria-hidden="true">⌄</span></summary>'
-    +'<div class="menu-children menu-tile-grid">'+items.map(([label,symbol,action])=>'<button type="button" '+action+'><span class="menu-tile-icon">'+dashboardIcon(symbol)+'</span>'+label+'</button>').join('')
-    +'</div></details>').join('')+'</div>';
 }
 function renderRedemptions(items) {
   if (!items.length) return '';
@@ -828,6 +882,9 @@ function openPurchase(card) {
   $('#purchaseDue').textContent = 'Vence dia '+card.day+'. Escolha o mês da primeira fatura.';
   $('#purchaseError').textContent = '';
   $('#purchaseTotal').textContent = '';
+  $('#purchaseImpact').hidden=true;
+  $('#purchaseImpact').open=false;
+  $('#purchaseImpactDetails').replaceChildren();
   $('#purchaseEditor').showModal();
 }
 function nextDueDate(day,date) {
@@ -1025,12 +1082,9 @@ $('#saveDebtChat').addEventListener('click',async event=>{
       $('#debtChatError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente novamente.';
       return;
     }
-    month = rows[0].date.slice(0,7);
-    period = debtPeriod(rows[0].date);
     $('#debtChat').close();
     resetDebtChatPreview();
-    location.hash = 'dividas';
-    render();
+    navigate('dividas',{viewMonth:rows[0].date.slice(0,7),viewPeriod:debtPeriod(rows[0].date)});
     message(rows.length===1 ? 'Dívida lançada.' : rows.length+' parcelas lançadas.');
   } finally { button.disabled = false; }
 });
@@ -1085,16 +1139,46 @@ $('#cardLimitForm')?.addEventListener('submit', async event => {
   $('#cardLimitEditor').close();
   render();
 });
+function purchaseImpact(card,first,amounts) {
+  const openRows=data.rows.filter(row=>row.type==='debt' && row.cardId===card.id && !row.paid);
+  const openByMonth=new Map();
+  for (const row of openRows) {
+    const key=row.date.slice(0,7);
+    openByMonth.set(key,(openByMonth.get(key) ?? 0)+row.amount);
+  }
+  const limit=limits[card.id] ?? card.limit;
+  const available=Number.isSafeInteger(limit) ? limit-sum(openRows)-amounts.reduce((a,b)=>a+b,0) : null;
+  const monthly=amounts.map((amount,index)=>{
+    const key=shifted(first+'-01',index).slice(0,7);
+    const existing=openByMonth.get(key) ?? 0;
+    return {key,amount,existing,total:existing+amount};
+  });
+  return {available,monthly};
+}
+function previewPurchaseImpact(card,first,amounts) {
+  const impact=$('#purchaseImpact');
+  impact.hidden=!card || !amounts?.length || !/^\d{4}-(0[1-9]|1[0-2])$/.test(first);
+  if (impact.hidden) return;
+  const {available,monthly}=purchaseImpact(card,first,amounts);
+  const dates=new Intl.DateTimeFormat('pt-BR',{month:'short',year:'numeric',timeZone:'UTC'});
+  const limit = available===null ? '<p>Cadastre o limite para ver quanto ficaria disponível.</p>'
+    : '<dl class="purchase-impact-limit"><dt>'+(available<0?'Acima do limite estimado':'Limite livre estimado após a compra')+'</dt><dd>'+money(Math.abs(available))+'</dd></dl>';
+  $('#purchaseImpactDetails').innerHTML=limit+'<p class="note">Com base nas parcelas em aberto registradas no Em Dia.</p>'
+    +'<table><thead><tr><th scope="col">Fatura</th><th scope="col">Já lançada</th><th scope="col">Nova parcela</th><th scope="col">Estimativa</th></tr></thead><tbody>'
+    +monthly.map(row=>'<tr><th scope="row">'+dates.format(new Date(row.key+'-01T00:00:00Z'))+'</th><td>'+money(row.existing)+'</td><td>+'+money(row.amount)+'</td><td><strong>'+money(row.total)+'</strong></td></tr>').join('')
+    +'</tbody></table>';
+}
 $('#purchaseForm')?.addEventListener('input', event => {
   const fields = event.currentTarget.elements;
   const amount = parseChatAmount(fields.purchaseAmount.value);
   const total = Number(fields.parts.value);
   let preview = '';
+  let amounts;
   if (amount>0 && Number.isInteger(total) && total>=1 && total<=120) {
     if (amount<total) {
       preview = 'O total informado precisa cobrir pelo menos R$ 0,01 por parcela.';
     } else {
-      const amounts = splitPurchaseAmount(amount,total);
+      amounts = splitPurchaseAmount(amount,total);
       const groups = new Map();
       for (const value of amounts) groups.set(value,(groups.get(value) ?? 0)+1);
       preview = [...groups].map(([value,count])=>count+'× de '+money(value)).join(' + ')
@@ -1102,6 +1186,7 @@ $('#purchaseForm')?.addEventListener('input', event => {
     }
   }
   $('#purchaseTotal').textContent = preview;
+  previewPurchaseImpact(cardFor(cardId),fields.firstMonth.value,amounts);
 });
 $('#purchaseForm')?.addEventListener('submit', async event => {
   event.preventDefault();
@@ -1129,11 +1214,8 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
       $('#purchaseError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente novamente.';
       return;
     }
-    month = first;
-    period = debtPeriod(rows[0].date);
     $('#purchaseEditor').close();
-    location.hash = 'dividas';
-    render();
+    navigate('dividas',{viewMonth:first,viewPeriod:debtPeriod(rows[0].date)});
     message(total === 1 ? 'Compra lançada nas dívidas.' : total+' parcelas lançadas nas dívidas.');
   } finally {button.disabled = false;}
 });
@@ -1529,11 +1611,9 @@ $('#entry').addEventListener('submit',async event=>{
   }) : [...data.rows,...additions];
   if (await save(next,
     {incomeIds:row.type==='income' ? [row.id] : []})) {
-    month = row.date.slice(0,7);
-    if (row.type==='debt') period = debtPeriod(row.date);
-    if (page==='inicio') location.hash = row.type==='debt' ? 'dividas' : 'extrato';
     $('#editor').close();
-    render();
+    const destination=page==='inicio' ? (row.type==='debt'?'dividas':'extrato') : location.hash.slice(1);
+    navigate(destination,{viewMonth:row.date.slice(0,7),viewPeriod:row.type==='debt'?debtPeriod(row.date):period});
   } else {
     $('#entryError').textContent = $('#notice').textContent || 'Aguarde a sincronização e tente de novo.';
   }
@@ -1614,7 +1694,7 @@ $('#prev').onclick=()=>{month=shifted(month+'-01',-1).slice(0,7);render();};
 $('#next').onclick=()=>{month=shifted(month+'-01',1).slice(0,7);render();};
 document.querySelector('nav').onclick=event=>{
   const button = event.target.closest('[data-page]');
-  if (button) { menuChild=''; location.hash=button.dataset.page; }
+  if (button) navigate(button.dataset.page);
 };
 $('#view').onclick=event=>{
   const button = event.target.closest('button');
@@ -1635,9 +1715,7 @@ $('#view').onclick=event=>{
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.hasAttribute('data-open-profile')) { $('#settings').click(); return; }
   if (button.dataset.openPage) {
-    if (page==='menu') menuChild=button.dataset.openPage.split('/')[0];
-    if (page==='dividas' && button.dataset.openPage==='agenda') menuChild='agenda-from-debts';
-    location.hash=button.dataset.openPage;
+    navigate(button.dataset.openPage);
     return;
   }
   if (button.dataset.selectBank && banks.some(bank=>bank.id===button.dataset.selectBank)) {
@@ -1695,12 +1773,17 @@ function openSettings(entry=false) {
   dialog.showModal();
   if (entry) $('#inviteInput').focus();
 }
+$('.app header .brand').onclick=event=>{
+  event.preventDefault();
+  navigate('inicio');
+};
 $('#pageBack').onclick=()=>{
+  if (navigation.depth>0) { history.back(); return; }
   const [route,detailId]=location.hash.slice(1).split('/');
-  if (detailId && route==='investimentos') { location.hash='investimentos'; return; }
-  if (route==='agenda' && menuChild==='agenda-from-debts') { menuChild=''; location.hash='dividas'; return; }
-  if (route===menuChild) { menuChild=''; location.hash='menu'; return; }
-  location.hash=route==='extrato' || route==='ganhos' ? 'bancos' : route==='investimentos' ? 'menu' : 'inicio';
+  const fallback=route==='extrato' || route==='ganhos' ? 'bancos'
+    : route==='investimentos' && detailId ? 'investimentos'
+    : route==='investimentos' || route==='agenda' || (route==='menu' && detailId) ? 'menu' : 'inicio';
+  navigate(fallback,{replace:true});
 };
 function renderProfileAvatar(element,photo) {
   element.textContent=profileName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '◎';
@@ -1897,7 +1980,7 @@ async function connect(target, fromInvite = false) {
     syncStatus('Contas sincronizadas.');
     message('');
     if (fromInvite || $('#config').classList.contains('entry-config')) {
-      history.replaceState(null,'','#inicio');
+      navigate('inicio',{replace:true});
       if ($('#inviteInput')) $('#inviteInput').value='';
       else $('#inviteForm')?.reset();
       $('#config').close();
@@ -1952,7 +2035,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=54',location.href);
+  const url=new URL('./?v=55',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -2037,7 +2120,8 @@ function startLegacyAccess() {
   render();
   void refresh();
 }
-window.addEventListener('hashchange',render);
+window.addEventListener('popstate',restoreNavigation);
+window.addEventListener('hashchange',restoreNavigation);
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) return;
   if (syncCalendarMonth()) render();

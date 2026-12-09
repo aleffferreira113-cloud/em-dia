@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=54") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=55") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -947,3 +947,34 @@ nav button[aria-current="page"] { color: #2250c9; background: #ecf2ff; }
 .debt-agenda-card .debt-agenda-date { padding: 3px 7px; border-radius: 8px; background: #fff; font-size: .76rem; }
 .debt-agenda-card .debt-agenda-amount { font-size: .92rem; font-weight: 720; }
 .debt-agenda-grid > .empty { grid-column: 1 / -1; }
+
+/* Keep native panning and pinch-to-zoom, and suppress double-tap zoom. */
+html, body { touch-action: manipulation; }
+button, a, summary, input, select, textarea, .wallet-selector { touch-action: manipulation; }
+@media (pointer: coarse) {
+  input:not([type="checkbox"]), select, textarea { font-size: max(16px, 1rem); }
+}
+
+.menu-pages button { grid-template-columns: auto minmax(0,1fr) auto; min-height: 76px; }
+.menu-page-arrow { color: var(--app-accent); font-size: 1.2rem; }
+.submenu { display: grid; gap: 13px; }
+.submenu-symbol {
+  display: grid; place-items: center; width: 58px; aspect-ratio: 1; color: var(--app-ink);
+  background: var(--app-tile); border-radius: 17px 17px 17px 6px;
+}
+.submenu-symbol svg { width: 29px; height: 29px; }
+
+.purchase-impact {
+  margin: 8px 0 12px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+}
+.purchase-impact summary { min-height: 44px; padding: 10px 4px; font-weight: 700; }
+.purchase-impact-limit { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 9px; margin: 4px 0 0; }
+.purchase-impact-limit dt { color: var(--muted); }
+.purchase-impact-limit dd { margin: 0; font-weight: 760; }
+.purchase-impact table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: clamp(.65rem,2.65vw,.85rem); }
+.purchase-impact th, .purchase-impact td { text-align: right; padding: 7px 2px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.purchase-impact th:first-child { text-align: left; }
