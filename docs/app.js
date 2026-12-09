@@ -30,12 +30,6 @@ let calendarMonth = month;
 let period = '05';
 let page = '';
 let menuChild = '';
-const entrySessionKey = 'em-dia-entered';
-let entered = sessionStorage.getItem(entrySessionKey)==='1';
-function finishEntry() {
-  entered=true;
-  try { sessionStorage.setItem(entrySessionKey,'1'); } catch {}
-}
 let homeMetric = 'due';
 let hideHomeAmounts = localStorage.getItem('em-dia-hide-home-amounts')==='true';
 const profileNameKey = 'em-dia-profile-name';
@@ -192,10 +186,6 @@ function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
   page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu'].includes(route) ? route : 'inicio';
-  const showEntry = page==='inicio' && !entered && !connection?.token;
-  $('#entryScreen').hidden=!showEntry;
-  document.documentElement.classList.toggle('entry-open',showEntry);
-  if (showEntry) return;
   $('#pageBack').hidden=page==='inicio';
   const navPage = page==='extrato' ? 'bancos' : page==='investimentos' ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
@@ -238,10 +228,8 @@ function render() {
         : 'Este acesso ainda não está conectado aos teus lançamentos.';
       const action = connection ? '<button data-retry-sync class="primary">Tentar sincronizar</button>'
         : '<button data-connect class="primary">Conectar com link de acesso</button>';
-      $('#view').innerHTML = '<section class="home-welcome" aria-labelledby="welcomeTitle"><div class="welcome-art" aria-hidden="true"><span>✓</span></div>'
-        +'<div class="welcome-controls"><h2 id="welcomeTitle">'+(connection?'Seus lançamentos':'Conecte seu Em Dia')+'</h2>'
-        +'<p>'+status+'</p><div class="empty-home-actions">'+action
-        +'<button class="home-link" data-open-page="dividas">Abrir dívidas</button></div></div></section>';
+      $('#view').innerHTML = '<section class="home-overview" aria-labelledby="welcomeTitle"><h2 id="welcomeTitle">'+(connection?'Seus lançamentos':'Conecte seu Em Dia')+'</h2>'
+        +'<p class="note">'+status+'</p><div class="empty-home-actions">'+action+'</div></section>';
       return;
     }
     const bankView = homeMetric==='banks';
@@ -286,7 +274,7 @@ function renderMenu() {
     ['Organizar contas','debt',[['Ver dívidas','data-open-page="dividas"'],['Lançar por mensagem','data-debt-chat'],['Registrar entrada','data-add="income"']]],
     ['Cartões e bancos','card',[['Meus cartões','data-open-page="cartoes"'],['Contas bancárias','data-open-page="bancos"'],['Extrato','data-open-page="extrato"']]],
     ['Investimentos','chart',[['Meus investimentos','data-open-page="investimentos"']]],
-    ['Perfil e configurações','bank',[['Meu perfil','data-open-profile'],['Acesso e backup','data-connect'],['Tela de entrada','data-return-entry']]]
+    ['Perfil e configurações','bank',[['Meu perfil','data-open-profile'],['Acesso e backup','data-connect']]]
   ];
   const open = new Set([...document.querySelectorAll('.menu-group[open]')].map(group=>group.dataset.menuGroup));
   $('#view').innerHTML='<div class="menu-groups">'+groups.map(([title,icon,items],i)=>
@@ -1549,12 +1537,6 @@ $('#view').onclick=event=>{
   }
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.hasAttribute('data-open-profile')) { $('#settings').click(); return; }
-  if (button.hasAttribute('data-return-entry')) {
-    entered=false;
-    try { sessionStorage.removeItem(entrySessionKey); } catch {}
-    location.hash='inicio';
-    return;
-  }
   if (button.dataset.openPage) {
     if (page==='menu') menuChild=button.dataset.openPage;
     location.hash=button.dataset.openPage;
@@ -1609,19 +1591,6 @@ function openSettings(entry=false) {
   dialog.showModal();
   if (entry) $('#inviteInput').focus();
 }
-$('#enterApp').onclick=()=>{
-  if (!connection?.key) { openSettings(true); return; }
-  finishEntry();
-  render();
-  void refresh();
-};
-$('#entryHelp').onclick=()=>{
-  const hint=$('#entryHint');
-  hint.hidden=!hint.hidden;
-  hint.textContent=connection?.key ? 'O acesso está salvo neste aparelho. Toque em Entrar para abrir seus lançamentos.'
-    : 'Em um aparelho já conectado, abra Meu perfil e escolha Configurações, acesso e backup para ver seu código.';
-  $('#entryHelp').setAttribute('aria-expanded',String(!hint.hidden));
-};
 $('#pageBack').onclick=()=>{
   const [route,detailId]=location.hash.slice(1).split('/');
   if (detailId && route==='investimentos') { location.hash='investimentos'; return; }
@@ -1674,7 +1643,6 @@ async function connect(target, fromInvite = false) {
     if (!months.includes(month) && months.length) month=months.find(candidate=>candidate>=month) || months.at(-1);
     syncState='Sincronizado';
     setConnection({endpoint:target.endpoint,key:target.key});
-    finishEntry();
     await setData(result.data);
     updateConfig();
     syncStatus('Contas sincronizadas.');
@@ -1735,7 +1703,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=49',location.href);
+  const url=new URL('./?v=50',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

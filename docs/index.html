@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="pt-BR" class="access-pending">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="icon.png?v=49"><link rel="manifest" href="manifest.webmanifest?v=49"><link rel="apple-touch-icon" href="icon.png?v=49">
-<link rel="stylesheet" href="style.css?v=49"><title>Em Dia</title>
-<script src="app.js?v=49" defer></script>
-<script src="access.js?v=49" defer></script>
-<script src="bank-import.js?v=49" defer></script>
+<link rel="icon" type="image/png" href="icon.png?v=50"><link rel="manifest" href="manifest.webmanifest?v=50"><link rel="apple-touch-icon" href="icon.png?v=50">
+<link rel="stylesheet" href="style.css?v=50"><title>Em Dia</title>
+<script src="app.js?v=50" defer></script>
+<script src="access.js?v=50" defer></script>
+<script src="bank-import.js?v=50" defer></script>
 </head>
 <body>
-<main id="personalAccess" class="personal-access">
+<main id="personalAccess" class="personal-access" hidden>
 <section class="hero access-panel">
-<div class="brand"><span class="logo"><img src="brand.svg?v=49" alt=""></span> Em Dia</div>
+<div class="brand"><span class="logo"><img src="brand.svg?v=50" alt=""></span> Em Dia</div>
 <h1 id="accessTitle">Acesso ao Em Dia</h1>
 <p class="note" id="accessDescription">Conferindo o acesso…</p>
 <form id="accessForm" hidden>
@@ -26,22 +26,11 @@
 <p class="form-error" id="accessStatus" role="status"></p>
 </section>
 </main>
-<section id="entryScreen" class="entry-screen" aria-labelledby="entryTitle" hidden>
-<div class="entry-brand"><span class="logo"><img src="brand.svg?v=49" alt=""></span> Em Dia</div>
-<div class="entry-copy"><h1 id="entryTitle">Seu dinheiro,<br>em dia.</h1><p>Suas contas, cartões e investimentos em um só lugar.</p></div>
-<svg class="entry-art" aria-hidden="true" viewBox="0 0 340 240" fill="none">
-<circle cx="170" cy="118" r="106" fill="#edf4ff"/><ellipse cx="169" cy="195" rx="120" ry="21" fill="#e6effe"/>
-<g class="entry-float"><g transform="rotate(-12 140 125)"><rect x="62" y="74" width="169" height="107" rx="23" fill="#2c54da"/><rect x="82" y="99" width="29" height="19" rx="5" fill="#b9ceff"/><path d="M85 147h54m-54 10h31" stroke="white" stroke-width="4" stroke-linecap="round"/><circle cx="184" cy="147" r="14" fill="#93b0ff"/><circle cx="200" cy="147" r="14" fill="#c2d5ff"/></g></g>
-<g class="entry-float second"><g transform="rotate(11 242 90)"><rect x="207" y="43" width="70" height="95" rx="19" fill="white" stroke="#c9d9fb" stroke-width="2"/><path d="M225 111V70m0 41h33" stroke="#b9ccef" stroke-width="3" stroke-linecap="round"/><path d="m230 100 8-9 6 4 13-17m-6 0h6v6" stroke="#2454d5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g>
-<circle cx="252" cy="167" r="23" fill="#ffd69d"/><path d="m243 166 6 6 12-14" stroke="#71451a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M51 57v15m-7.5-7.5h15m246 51v14m-7-7h14" stroke="#7896de" stroke-width="3" stroke-linecap="round"/>
-</svg>
-<div class="entry-actions"><button type="button" class="primary" id="enterApp">Entrar</button><button type="button" id="entryHelp" aria-expanded="false" aria-controls="entryHint">Como acessar</button><p id="entryHint" hidden></p></div>
-</section>
-<div class="app">
-<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=49" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
+<div class="app" inert>
+<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=50" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
 <main>
-<div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1 id="month"></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
-<div id="notice" role="status"></div><div id="view"></div>
+<div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1 id="month">Visão geral</h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
+<div id="notice" role="status"></div><div id="view"><p class="initial-status" role="status">Carregando seus lançamentos…</p></div>
 </main>
 <nav aria-label="Menu principal">
 <button data-page="inicio"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5.5 9.5V21h13V9.5M10 21v-6h4v6"/></svg>Início</button>

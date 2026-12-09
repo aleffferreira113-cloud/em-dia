@@ -16,6 +16,7 @@ const settingsMessage = message=>{$('#passkeySettingStatus').textContent=message
 function setAccessScreen(visible) {
   document.documentElement.classList.toggle('access-pending',visible);
   $('#personalAccess').hidden = !visible;
+  $('.app').inert = visible;
 }
 function accessModeScreen(next) {
   const previous = mode;
