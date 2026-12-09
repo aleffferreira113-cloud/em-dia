@@ -436,8 +436,8 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
   const summary = [...groups].map(([bank,items])=>{
     const ordered = items.map(item=>{
       const figure = figures.get(item.id);
-      const lines = figure ? '<small>Rendimento bruto '+money(figure.gross)
-        +' · Líquido '+(figure.net===null ? 'tributação não informada' : money(figure.net))+'</small>'
+      const lines = figure ? '<small>Rendimento bruto '+investmentReturnText(figure.gross)
+        +' · Líquido '+(figure.net===null ? 'tributação não informada' : investmentReturnText(figure.net))+'</small>'
         +'<small>Saldo bruto '+money(figure.principal+figure.gross)
         +' · Saldo líquido '+(figure.net===null?'—':money(figure.principal+figure.net))+'</small>'
         : '<small>'+(item.lots?.length?'Aguardando CDI publicado':'Adicione os aportes para calcular o rendimento')+'</small>';
@@ -447,7 +447,7 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
         +'<small>'+item.cdi.toLocaleString('pt-BR')+'% do CDI'+(item.guarantee?' · Garantia do cartão':'')+'</small>'+(detail || !figure ? lines : '')
         +(detail && !figure && item.yield != null ? '<small>'+money(item.yield)+' de rendimento informado</small>' : '')
         +(detail && item.netYield != null ? '<small>Rendimento líquido lançado manualmente: '+money(item.netYield)+'</small>' : '')
-        +'</button><div class="investment-amount"><b>'+ (figure ? (figure.net===null ? money(figure.gross) : money(figure.net)) : '—')+'</b><small>'+(figure ? (figure.net===null?'Rendimento bruto pelo CDI':'Rendimento líquido estimado') : 'Rendimento pelo CDI')+'</small></div></div>';
+        +'</button><div class="investment-amount"><b>'+ (figure ? (figure.net===null ? investmentReturnText(figure.gross) : investmentReturnText(figure.net)) : '—')+'</b><small>'+(figure ? (figure.net===null?'Rendimento bruto pelo CDI':'Rendimento líquido estimado') : 'Rendimento pelo CDI')+'</small></div></div>';
     }).join('');
     if (!ordered) return '';
     return '<section class="section"><div class="section-head"><h2>'+escape(bank)+'</h2><b>'+money(items.reduce((sum,item)=>sum+item.balance,0))+'</b></div><div class="panel">'+ordered+'</div></section>';
@@ -493,13 +493,21 @@ function investmentArticle(title,body,url,label) {
   return '<article class="investment-guide"><h3>'+title+'</h3><p>'+body+'</p>'
     +(url?'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>':'')+'</article>';
 }
+function investmentReturnText(cents) {
+  if (Math.abs(cents)<1 && cents!==0) {
+    return (cents/100).toLocaleString('pt-BR',{
+      style:'currency',currency:'BRL',minimumFractionDigits:4,maximumFractionDigits:6
+    });
+  }
+  return money(Math.round(cents));
+}
 function investmentGrossOnDay(item,day) {
   const hasLots = item.lots?.length>0;
   const lots = hasLots ? item.lots : item.trackingSince ? [{date:item.trackingSince,amount:item.balance}] : [];
   if (!lots.length || lots.some(lot=>lot.date<cdiHistory.from)) return null;
   let value=0;
   for (const lot of lots) {
-    if (lot.date>=day.date) continue;
+    if (hasLots ? lot.date>day.date : lot.date>=day.date) continue;
     let balance=lot.amount;
     for (const previous of cdiHistory.rates) {
       if (previous.date>=day.date) break;
@@ -507,7 +515,7 @@ function investmentGrossOnDay(item,day) {
     }
     value+=balance*day.rate*item.cdi/100;
   }
-  return lots.some(lot=>lot.date<day.date) ? Math.round(value) : null;
+  return lots.some(lot=>hasLots ? lot.date<=day.date : lot.date<day.date) ? value : null;
 }
 function renderDailyInvestments() {
   const latest = cdiHistory.rates.at(-1);
@@ -515,22 +523,22 @@ function renderDailyInvestments() {
   const tracked = rows.filter(row=>row.amount!==null);
   const history = cdiHistory.rates.slice(-7).reverse().map(day=>{
     const included=investments.map(item=>investmentGrossOnDay(item,day)).filter(amount=>amount!==null);
-    return included.length ? '<div><dt>'+dateToBcb(day.date)+' · '+included.length+' de '+investments.length+'</dt><dd>'+money(included.reduce((a,b)=>a+b,0))+'</dd></div>' : '';
+    return included.length ? '<div><dt>'+dateToBcb(day.date)+' · '+included.length+' de '+investments.length+'</dt><dd>'+investmentReturnText(included.reduce((a,b)=>a+b,0))+'</dd></div>' : '';
   }).join('');
   return '<section class="wallet-overview-total"><h3>Rendimento bruto no último dia publicado</h3><strong>'
-    +(tracked.length?money(sum(tracked)):'—')+'</strong><small>'
+    +(tracked.length?investmentReturnText(sum(tracked)):'—')+'</strong><small>'
     +(latest?dateToBcb(latest.date)+' · '+tracked.length+' de '+investments.length+' investimentos':'Aguardando CDI publicado')+'</small></section>'
     +'<button type="button" class="file-button" data-refresh-cdi '+(cdiHistory.loading?'disabled':'')+'>Atualizar CDI</button>'
     +(cdiHistory.error?'<p class="note" role="status">Sem resposta do Banco Central. Valores disponíveis usam o último CDI carregado.</p>':'')
     +rows.map(({item,amount})=>{
-      const accrued=accruedInvestment(item,latest?.date ?? today());
+      const accrued=accruedInvestment(item);
       return '<article class="investment-guide"><h3>'+escape(item.product)+' · '+escape(item.bank)+'</h3>'
-        +'<p>'+(amount===null?(latest ? money(Math.round(item.balance*latest.rate*item.cdi/100))+' estimados por dia útil sobre o saldo informado' : 'Aguardando CDI') : money(amount)+' bruto no dia')+'</p>'
-        +(accrued?'<p>Acumulado bruto '+money(accrued.gross)+' · Líquido '+(accrued.net===null?'a informar':money(accrued.net))+'</p>':'')
+        +'<p>'+(amount===null?(latest ? investmentReturnText(item.balance*latest.rate*item.cdi/100)+' estimados por dia útil sobre o saldo informado' : 'Aguardando CDI') : investmentReturnText(amount)+' bruto no dia')+'</p>'
+        +(accrued?'<p>Acumulado bruto '+investmentReturnText(accrued.gross)+' · Líquido estimado '+(accrued.net===null?'a informar':investmentReturnText(accrued.net))+'</p>':'')
         +'<button class="home-link" type="button" data-investment="'+escape(item.id)+'">Editar aportes ou data do saldo ›</button></article>';
     }).join('')
     +(history?'<section class="investment-guide"><h3>Últimos dias com rendimento</h3><dl class="redemption-list">'+history+'</dl></section>':'')
-    +'<p class="note">O cálculo usa o CDI publicado pelo Banco Central. Para acompanhar, informe os aportes ou a data em que conferiu o saldo bruto. Finais de semana e dias ainda sem publicação ficam sem lançamento.</p>';
+    +'<p class="note">O CDI vem do Banco Central. Abaixo de um centavo, mostramos casas extras para você ver o rendimento acumulando. O líquido é calculado com os impostos aplicáveis hoje, sobre o rendimento já publicado.</p>';
 }
 function projectInvestment(item,months,dailyRate) {
   const base = accruedInvestment(item);
@@ -653,18 +661,19 @@ async function fetchCdiHistory(force=false) {
 function accruedInvestment(item,asOf=today()) {
   if (!item.lots?.length || !cdiHistory.from || item.lots.some(lot=>lot.date<cdiHistory.from)) return null;
   return item.lots.reduce((sum,lot)=>{
+    if (lot.date>asOf) return sum;
     let factor=1;
     for (const day of cdiHistory.rates) {
       if (day.date>=lot.date && day.date<=asOf) factor*=1+day.rate*item.cdi/100;
     }
-    const gross=Math.round(lot.amount*(factor-1));
-    if (!Number.isSafeInteger(gross)) return sum;
+    const gross=lot.amount*(factor-1);
+    if (!Number.isFinite(gross)) return sum;
     const calendarDays=Math.round((Date.parse(asOf)-Date.parse(lot.date))/86400000);
     const irRate=calendarDays<=180 ? .225 : calendarDays<=360 ? .20 : calendarDays<=720 ? .175 : .15;
-    const iofRate=Math.max(0,Math.floor((30-calendarDays)*100/30))/100;
+    const iofRate=Math.min(100,Math.max(0,Math.floor((30-calendarDays)*100/30)))/100;
     const taxable=item.taxTreatment==='fixed';
-    const iof=taxable ? Math.round(Math.min(Math.max(0,gross)*iofRate,(lot.amount+gross)*calendarDays*.01)) : 0;
-    const ir=taxable ? Math.round(Math.max(0,gross-iof)*irRate) : 0;
+    const iof=taxable ? Math.min(Math.max(0,gross)*iofRate,(lot.amount+gross)*calendarDays*.01) : 0;
+    const ir=taxable ? Math.max(0,gross-iof)*irRate : 0;
     return {principal:sum.principal+lot.amount,gross:sum.gross+gross,
       tax:sum.tax+iof+ir,net:taxable ? sum.net+gross-iof-ir : null};
   },{principal:0,gross:0,tax:0,net:0});
@@ -2291,7 +2300,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=59',location.href);
+  const url=new URL('./?v=60',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
