@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=56") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=57") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -1009,3 +1009,19 @@ button, a, summary, input, select, textarea, .wallet-selector { touch-action: ma
 :is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="menta"] { background: #d6f4e4; color: #235a44; }
 :is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="azul"] { background: #d8ebff; color: #234d7b; }
 :is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="pessego"] { background: #ffe3cf; color: #774023; }
+
+.wallet-overview .wallet-top { color: #241939; }
+.wallet-overview .wallet-selector { touch-action: pan-x pan-y pinch-zoom; }
+.wallet-overview .wallet-selector button { color: #322647; border-color: #e5dcf1; background: #fff; }
+.wallet-overview .wallet-selector button[aria-pressed="true"] { background: #eaddff; color: #32175e; }
+.wallet-selector .wallet-all { padding-inline: 12px; }
+.wallet-all svg { width: 20px; height: 20px; }
+.wallet-overview-total { display: grid; gap: 7px; justify-items: start; border-radius: 24px 24px 24px 10px; padding: clamp(16px,5vw,28px); background: #f1e9fc; color: #27163e; }
+.wallet-overview-total h3 { font-size: .93rem; }
+.wallet-overview-total > strong { font-size: clamp(1.65rem,7.3vw,2.6rem); letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.wallet-overview-list { display: grid; gap: 8px; }
+.wallet-overview-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: clamp(6px,2.4vw,12px); min-width: 0; padding: 10px; text-align: left; background: white; border: 1px solid #e8e2ef; border-radius: 16px; }
+.wallet-overview-row > span:nth-child(2) { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.wallet-overview-row small { color: #625972; }
+.wallet-overview-row strong { font-size: clamp(.76rem,3.5vw,1rem); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wallet-overview-row > span:last-child { color: #716185; padding-inline: 2px; }

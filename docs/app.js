@@ -790,12 +790,51 @@ function setWalletTheme(color) {
   root.style.setProperty('--wallet-color',color);
   root.style.setProperty('--wallet-on-color',luminance>.179 ? '#000000' : '#ffffff');
 }
+function walletSelector(kind, items, selected, getBrand, label) {
+  const attribute = 'data-select-'+kind;
+  return '<div class="wallet-selector" role="group" aria-label="'+label+'">'
+    +'<button class="wallet-all" type="button" '+attribute+'="all" aria-pressed="'+!selected+'">'
+    +dashboardIcon(kind==='card'?'card':'bank')+'<span>Geral</span></button>'
+    +items.map(item=>'<button type="button" '+attribute+'="'+escape(item.id)+'" aria-pressed="'+(item.id===selected?.id)+'">'
+      +brandBadge(getBrand(item))+'<span>'+escape(item.name)+'</span></button>').join('')+'</div>';
+}
+function walletOverview(label, total, rows, emptyLabel, action='') {
+  return '<section class="wallet-overview-total"><h3>'+label+'</h3><strong>'+money(total)+'</strong>'+action+'</section>'
+    +'<section class="wallet-overview-list">'+(rows.join('') || empty(emptyLabel))+'</section>';
+}
+function walletOverviewRow(kind, item, brand, value, detail) {
+  return '<button type="button" class="wallet-overview-row" data-select-'+kind+'="'+escape(item.id)+'">'
+    +brandBadge(brand)+'<span><b>'+escape(item.name)+'</b><small>'+detail+'</small></span>'
+    +'<strong>'+money(value)+'</strong><span aria-hidden="true">›</span></button>';
+}
+function restoreWalletStrip(position) {
+  const strip = $('#view').querySelector('.wallet-selector');
+  if (strip) strip.scrollLeft=position;
+}
 function renderCards() {
   const cards = [...defaultCards,...customCards];
-  const card = cardFor(selectedCardId) ?? cards[0];
-  const oldStrip = $('#view').querySelector('.wallet-selector');
-  const scrollLeft = oldStrip?.scrollLeft ?? 0;
-  selectedCardId = card.id;
+  const card = cardFor(selectedCardId);
+  const scrollLeft = $('#view').querySelector('.wallet-selector')?.scrollLeft ?? 0;
+  const getBrand = item=>brandFor(item.name,cardBrands[item.id]);
+  const top = '<section class="wallet-top" aria-labelledby="walletTitle">'
+    +'<div class="section-head"><h2 id="walletTitle">Cartões de crédito</h2><button class="wallet-add" data-card-add>+ Novo cartão</button></div>'
+    +walletSelector('card',cards,card,getBrand,'Escolher cartão');
+  if (!card) {
+    setWalletTheme();
+    const dueByCard = new Map();
+    for (const row of rowsOfMonth()) {
+      if (row.type==='debt' && !row.paid && row.cardId) {
+        dueByCard.set(row.cardId,(dueByCard.get(row.cardId) ?? 0)+row.amount);
+      }
+    }
+    const amounts = cards.map(item=>({item,amount:dueByCard.get(item.id) ?? 0}));
+    const overview = amounts.map(({item,amount})=>walletOverviewRow('card',item,getBrand(item),amount,
+      'Vence em '+dateLabel(shifted(month+'-'+item.day,0))));
+    $('#view').innerHTML='<section class="wallet wallet-overview">'+top+'</section>'
+      +walletOverview('Total das faturas em aberto no mês',sum(amounts),overview,'Nenhum cartão cadastrado.')+'</section>';
+    restoreWalletStrip(scrollLeft);
+    return;
+  }
 
   const purchases = data.rows.filter(row=>row.type==='debt' && row.cardId===card.id);
   const monthRows = purchases.filter(row=>row.date.startsWith(month+'-'));
@@ -816,13 +855,7 @@ function renderCards() {
   }
   const movements = [...days].map(([date,rows])=>'<section class="wallet-day"><h3>Vencimento em '+dateLabel(date)+'</h3>'+list(rows)+'</section>').join('');
 
-  $('#view').innerHTML = '<section class="wallet"><section class="wallet-top" aria-labelledby="walletTitle">'
-    +'<div class="section-head"><h2 id="walletTitle">Cartões de crédito</h2><button class="wallet-add" data-card-add>+ Novo cartão</button></div>'
-    +'<div class="wallet-selector" role="group" aria-label="Escolher cartão">'+cards.map(item=>{
-      const brand = brandFor(item.name,cardBrands[item.id]);
-      return '<button type="button" data-select-card="'+escape(item.id)+'" aria-pressed="'+(item.id===card.id)+'">'
-        +brandBadge(brand)+'<span>'+escape(item.name)+'</span></button>';
-    }).join('')+'</div>'
+  $('#view').innerHTML = '<section class="wallet">'+top
     +'<article class="wallet-card"><svg class="wallet-doodle" aria-hidden="true" viewBox="0 0 200 140" fill="none">'
     +'<path d="M22 100C49 107 60 25 113 29s36 79 78 37M40 127c30 1 51-44 81-40 24 4 29 30 57 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
     +'<circle cx="151" cy="49" r="35" stroke="currentColor" stroke-width="1.5"/><path d="M35 35h20m-10-10v20m123 70h14m-7-7v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
@@ -1245,14 +1278,19 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
 function renderBanks() {
   $('#month').textContent = 'Bancos';
   const previous = $('#view').querySelector('.wallet-selector')?.scrollLeft ?? 0;
-  const bank = banks.find(item=>item.id===selectedBankId) ?? banks[0];
-  selectedBankId = bank?.id ?? null;
-  const info = bank ? brandFor(bank.name,bank.appearance) : null;
+  const bank = banks.find(item=>item.id===selectedBankId);
+  const getBrand = item=>brandFor(item.name,item.appearance);
+  const info = bank ? getBrand(bank) : null;
   setWalletTheme(info?.color);
-  const addAccount = '<button class="'+(bank?'wallet-add':'primary')+'" data-bank-add>+ Nova conta</button>';
+  const top = '<section class="wallet-top" aria-labelledby="bankWalletTitle">'
+    +'<div class="section-head"><h2 id="bankWalletTitle">Minhas contas</h2><button class="wallet-add" data-bank-add>+ Nova conta</button></div>'
+    +walletSelector('bank',banks,bank,getBrand,'Escolher conta');
   if (!bank) {
-    $('#view').innerHTML=bankTabs()+'<section class="panel empty-bank"><div class="section-head"><h2>Minhas contas</h2>'+addAccount+'</div>'
-      +empty('Nenhuma conta cadastrada.')+'</section>';
+    const overview = banks.map(item=>walletOverviewRow('bank',item,getBrand(item),item.amount,'Saldo informado'));
+    $('#view').innerHTML='<section class="wallet wallet-overview bank-wallet">'+top+'</section>'
+      +walletOverview('Saldo total das contas',sum(banks),overview,'Nenhuma conta cadastrada.',
+        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+'</section>';
+    restoreWalletStrip(previous);
     return;
   }
   const id = escape(bank.id);
@@ -1264,11 +1302,7 @@ function renderBanks() {
     ['income','Registrar saída','data-bank-out="'+id+'"']
   ];
   if (banks.length>=2) shortcuts.push(['transfer','Transferir','data-bank-transfer="'+id+'"']);
-  $('#view').innerHTML='<section class="wallet bank-wallet"><section class="wallet-top" aria-labelledby="bankWalletTitle">'
-    +'<div class="section-head"><h2 id="bankWalletTitle">Minhas contas</h2>'+addAccount+'</div>'
-    +'<div class="wallet-selector" role="group" aria-label="Escolher conta">'+banks.map(item=>
-      '<button type="button" data-select-bank="'+escape(item.id)+'" aria-pressed="'+(item.id===bank.id)+'">'
-      +brandBadge(brandFor(item.name,item.appearance))+'<span>'+escape(item.name)+'</span></button>').join('')+'</div>'
+  $('#view').innerHTML='<section class="wallet bank-wallet">'+top
     +'<article class="wallet-card bank-wallet-card"><div class="wallet-invoice"><p>Saldo informado</p><span class="wallet-card-name">'+escape(bank.name)+'</span><strong>'+money(bank.amount)+'</strong>'
     +(updated?'<small>Atualizado em '+updated+'</small>':'')+'</div><div class="bank-wallet-emblem">'+brandBadge(info)+'</div></article></section>'
     +'<section class="wallet-quick"><h3>Ações da conta</h3><div class="wallet-actions bank-wallet-actions">'
@@ -1779,21 +1813,25 @@ $('#view').onclick=event=>{
     navigate(button.dataset.openPage);
     return;
   }
-  if (button.dataset.selectBank && banks.some(bank=>bank.id===button.dataset.selectBank)) {
-    selectedBankId=button.dataset.selectBank;
+  if (button.dataset.selectBank && (button.dataset.selectBank==='all' || banks.some(bank=>bank.id===button.dataset.selectBank))) {
+    selectedBankId=button.dataset.selectBank==='all' ? null : button.dataset.selectBank;
     renderBanks();
     animateScreen();
-    $('#view').querySelector('[data-select-bank][aria-pressed="true"]')?.focus({preventScroll:true});
+    const active = $('#view').querySelector('[data-select-bank][aria-pressed="true"]');
+    active?.scrollIntoView({block:'nearest',inline:'nearest'});
+    active?.focus({preventScroll:true});
     return;
   }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(false,button.dataset.bankTransfer); return; }
   if (button.hasAttribute('data-bank-out')) { openBankTransfer(true,button.dataset.bankOut); return; }
   if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
-  if (button.dataset.selectCard && cardFor(button.dataset.selectCard)) {
-    selectedCardId=button.dataset.selectCard;
+  if (button.dataset.selectCard && (button.dataset.selectCard==='all' || cardFor(button.dataset.selectCard))) {
+    selectedCardId=button.dataset.selectCard==='all' ? null : button.dataset.selectCard;
     renderCards();
     animateScreen();
-    $('#view').querySelector('[data-select-card][aria-pressed="true"]')?.focus({preventScroll:true});
+    const active = $('#view').querySelector('[data-select-card][aria-pressed="true"]');
+    active?.scrollIntoView({block:'nearest',inline:'nearest'});
+    active?.focus({preventScroll:true});
     return;
   }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
@@ -2128,7 +2166,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=56',location.href);
+  const url=new URL('./?v=57',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
