@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=51") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=52") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -719,12 +719,21 @@ nav button[aria-current="page"] { color: #2250c9; background: #ecf2ff; }
 .wallet-theme :is(.wallet-top,header,.month) :focus-visible { outline-color: var(--wallet-on-color); }
 .wallet-theme dialog .primary { background: var(--wallet-color); color: var(--wallet-on-color); border-color: var(--wallet-color); }
 
-.wallet { display: grid; gap: 12px; max-width: 840px; margin-inline: auto; }
+.wallet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; min-width: 0; max-width: 840px; margin-inline: auto; }
 .wallet h3 { margin: 0; }
-.wallet-top { color: var(--wallet-on-color); padding-bottom: 3px; }
+.wallet-top { color: var(--wallet-on-color); min-width: 0; padding-bottom: 3px; }
 .wallet-top .section-head h2 { font-size: clamp(1.25rem,4.7vw,1.65rem); }
 .wallet-add { border: 1px solid currentColor; border-radius: 13px; padding: 0 11px; font-size: .82rem; font-weight: 700; }
-.wallet-selector { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 9px; scrollbar-width: thin; }
+.wallet-selector {
+  display: flex; gap: 8px; width: 100%; min-width: 0;
+  overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch;
+  padding: 4px 4px 9px; scrollbar-width: thin;
+}
+@media (max-width: 799px) {
+  .wallet-theme { overflow-x: clip; }
+  .wallet-theme main, .wallet-theme #view { min-width: 0; max-width: 100%; }
+  .wallet-actions button { min-width: 0; overflow-wrap: anywhere; }
+}
 .wallet-selector button {
   display: inline-flex; align-items: center; flex: none; gap: 7px; max-width: 240px;
   padding: 4px 11px 4px 5px; border-radius: 14px; border: 1px solid currentColor;
@@ -852,3 +861,21 @@ nav button[aria-current="page"] { color: #2250c9; background: #ecf2ff; }
   .module-page .section-head { align-items: flex-start; flex-wrap: wrap; }
   .dashboard-area-grid button { font-size: .7rem; }
 }
+
+.bank-wallet-card { min-height: 147px; }
+.bank-wallet-emblem { display: grid; place-items: center; width: min(100%,106px); aspect-ratio: 1; justify-self: center; transform: rotate(-9deg); border-radius: 27% 27% 27% 9%; background: var(--wallet-soft); box-shadow: 0 7px 0 #0002; }
+.bank-wallet-emblem .brand-badge { width: 70%; height: 70%; border-radius: 21%; background: #fff; color: var(--wallet-ink); }
+.bank-wallet-emblem .brand-badge img, .bank-wallet-emblem .bank-mark { width: 74%; height: 74%; border-radius: 16%; }
+.bank-wallet-actions { grid-template-columns: repeat(auto-fit,minmax(63px,1fr)); }
+.bank-wallet-actions button span { width: min(100%,56px); }
+.bank-wallet .wallet-limits .home-link { margin-top: 7px; color: var(--wallet-ink); }
+.empty-bank { padding: 14px; }
+.wallet-theme .statement-page { background: var(--wallet-tint); color: var(--wallet-ink); border: 1px solid var(--wallet-edge); padding: clamp(10px,3vw,18px); border-radius: 22px; }
+.wallet-theme .statement-page .tabs .selected, .wallet-theme .statement-page .primary { color: var(--wallet-on-color); background: var(--wallet-color); border-color: var(--wallet-color); }
+.profile-photo-field { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; }
+.profile-photo-field .file-button { margin: 0; width: fit-content; }
+.profile-photo-field #removeProfilePhoto { margin-top: 4px; }
+.profile-photo-preview, #profileAvatar { display: grid; place-items: center; overflow: hidden; border-radius: 50%; }
+.profile-photo-preview { width: 76px; height: 76px; background: var(--accent-soft); color: var(--accent); font-size: 1.2rem; font-weight: 720; }
+#profileAvatar { width: 100%; height: 100%; }
+.profile-photo-preview img, #profileAvatar img { width: 100%; height: 100%; object-fit: cover; }

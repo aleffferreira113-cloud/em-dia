@@ -19,6 +19,7 @@ const incomeTypes = {
 const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
 let selectedCardId = null;
+let selectedBankId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
 let limits, customCards, investments, banks, transfers, incomeCredits, cardBrands;
 let investmentId = null;
@@ -33,6 +34,10 @@ let menuChild = '';
 let homeMetric = 'due';
 let hideHomeAmounts = localStorage.getItem('em-dia-hide-home-amounts')==='true';
 const profileNameKey = 'em-dia-profile-name';
+const profilePhotoKey = 'em-dia-profile-photo';
+let profilePhoto = localStorage.getItem(profilePhotoKey) || '';
+let profilePhotoDraft = '';
+let profilePhotoRequest = 0;
 let profileName = localStorage.getItem(profileNameKey) || '';
 let edit = null;
 let editingInstallments = [];
@@ -188,7 +193,7 @@ function render() {
   const [route,detailId] = location.hash.slice(1).split('/');
   page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu'].includes(route) ? route : 'inicio';
   document.documentElement.dataset.screen=page;
-  if (page!=='cartoes') setWalletTheme();
+  if (!['cartoes','bancos','extrato'].includes(page)) setWalletTheme();
   $('#pageBack').hidden=page==='inicio';
   const navPage = page==='extrato' ? 'bancos' : page==='investimentos' ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
@@ -196,7 +201,7 @@ function render() {
   $('#month').textContent = label;
   $('.month').classList.toggle('bank-month', ['bancos','investimentos','menu'].includes(page));
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
-  $('#profileAvatar').textContent = profileName.split(/\s+/).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '◎';
+  renderProfileAvatar($('#profileAvatar'),profilePhoto);
   if (page==='menu') { renderMenu(); return; }
   if (page === 'investimentos') {
     renderInvestments(detailId);
@@ -207,7 +212,7 @@ function render() {
     return;
   }
   if (page === 'bancos' || page === 'extrato') {
-    if (page==='extrato') renderStatement();
+    if (page==='extrato') renderStatement(detailId);
     else renderBanks();
     return;
   }
@@ -1099,25 +1104,52 @@ $('#purchaseForm')?.addEventListener('submit', async event => {
   } finally {button.disabled = false;}
 });
 function renderBanks() {
-  $('#month').textContent = 'Saldos bancários';
-  const updated = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
-  const accounts = banks.map(bank=>{
-    const info = brandFor(bank.name,bank.appearance);
-    return '<div class="row bank-row"><button class="row-text brand-heading" style="--bank-color:'+info.color+'" data-bank-id="'+escape(bank.id)+'">'
-      +brandBadge(info)+'<span class="bank-name">'+escape(bank.name)+'<small>Atualizado em '+updated.format(new Date(bank.updatedAt))
-      +'</small></span></button><b>'+money(bank.amount)+'</b></div>';
-  }).join('') || empty('Nenhuma conta cadastrada.');
-  const total = banks.reduce((value, bank) => value + bank.amount, 0);
-  $('#view').innerHTML = bankTabs()+'<section class="hero bank-total module-hero"><span class="module-sticker">'+dashboardIcon('bank')+'</span><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
-    +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div></section>';
+  $('#month').textContent = 'Bancos';
+  const previous = $('#view').querySelector('.wallet-selector')?.scrollLeft ?? 0;
+  const bank = banks.find(item=>item.id===selectedBankId) ?? banks[0];
+  selectedBankId = bank?.id ?? null;
+  const info = bank ? brandFor(bank.name,bank.appearance) : null;
+  setWalletTheme(info?.color);
+  const addAccount = '<button class="'+(bank?'wallet-add':'primary')+'" data-bank-add>+ Nova conta</button>';
+  if (!bank) {
+    $('#view').innerHTML=bankTabs()+'<section class="panel empty-bank"><div class="section-head"><h2>Minhas contas</h2>'+addAccount+'</div>'
+      +empty('Nenhuma conta cadastrada.')+'</section>';
+    return;
+  }
+  const id = escape(bank.id);
+  const date = new Date(bank.updatedAt);
+  const updated = Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(date) : '';
+  const shortcuts = [
+    ['statement','Ver extrato','data-open-page="extrato/'+id+'"'],
+    ['debt','Atualizar saldo','data-bank-id="'+id+'"'],
+    ['income','Registrar saída','data-bank-out="'+id+'"']
+  ];
+  if (banks.length>=2) shortcuts.push(['transfer','Transferir','data-bank-transfer="'+id+'"']);
+  $('#view').innerHTML='<section class="wallet bank-wallet"><section class="wallet-top" aria-labelledby="bankWalletTitle">'
+    +'<div class="section-head"><h2 id="bankWalletTitle">Minhas contas</h2>'+addAccount+'</div>'
+    +'<div class="wallet-selector" role="group" aria-label="Escolher conta">'+banks.map(item=>
+      '<button type="button" data-select-bank="'+escape(item.id)+'" aria-pressed="'+(item.id===bank.id)+'">'
+      +brandBadge(brandFor(item.name,item.appearance))+'<span>'+escape(item.name)+'</span></button>').join('')+'</div>'
+    +'<article class="wallet-card bank-wallet-card"><div class="wallet-invoice"><p>Saldo informado</p><span class="wallet-card-name">'+escape(bank.name)+'</span><strong>'+money(bank.amount)+'</strong>'
+    +(updated?'<small>Atualizado em '+updated+'</small>':'')+'</div><div class="bank-wallet-emblem">'+brandBadge(info)+'</div></article></section>'
+    +'<section class="wallet-quick"><h3>Ações da conta</h3><div class="wallet-actions bank-wallet-actions">'
+    +shortcuts.map(([icon,label,action])=>'<button type="button" '+action+'><span>'+dashboardIcon(icon)+'</span>'+label+'</button>').join('')+'</div></section>'
+    +'<section class="wallet-limits"><div class="wallet-available"><h3>Saldo total das contas</h3><strong>'+money(sum(banks))+'</strong></div>'
+    +'<button class="home-link" data-open-page="extrato">Ver extrato de todas as contas ›</button></section></section>';
+  const strip=$('#view').querySelector('.wallet-selector');
+  if (strip) strip.scrollLeft=previous;
 }
 function bankTabs() {
   return '<div class="tabs bank-tabs" aria-label="Bancos">'+[['bancos','Contas'],['extrato','Extrato']].map(([id,label])=>
     '<button type="button" data-open-page="'+id+'" aria-pressed="'+(id===page)+'" class="'+(id===page?'selected':'')+'">'+label+'</button>').join('')+'</div>';
 }
-function renderStatement() {
-  const incomes = rowsOfMonth().filter(row=>row.type==='income');
-  const movements = transfers.filter(row=>row.date.startsWith(month+'-'));
+function renderStatement(id) {
+  const account=banks.find(bank=>bank.id===id);
+  setWalletTheme(account ? brandFor(account.name,account.appearance).color : undefined);
+  const incomes = rowsOfMonth().filter(row=>row.type==='income' && (!account || row.destinationAccount===account.id || (!row.destinationAccount && row.destinationName===account.name)));
+  const movements = transfers.filter(row=>row.date.startsWith(month+'-') && (!account ||
+    (row.fromId ? row.fromId===account.id : row.from===account.name) ||
+    (!row.kind && (row.toId ? row.toId===account.id : row.to===account.name))));
   const outgoing = row=>row.kind==='pix' || row.kind==='out';
   const received = sum(incomes.filter(row=>row.paid));
   const spent = sum(movements.filter(outgoing));
@@ -1125,21 +1157,23 @@ function renderStatement() {
     ...incomes.map(row=>({date:row.date,html:entryRow(row,true)})),
     ...movements.map(row=>{
       const debit = outgoing(row);
+      const transferOut = account && (row.fromId ? row.fromId===account.id : row.from===account.name);
       const type = row.kind==='pix' ? 'Pix enviado' : 'Outra saída';
       const title = debit ? row.description || type : row.from+' → '+row.to;
       const detail = debit ? type+' · '+row.from : 'Transferência entre contas';
       return {date:row.date,html:'<div class="row"><span class="statement-symbol" aria-hidden="true">'+(debit?'↗':'⇄')+'</span>'
         +'<div class="row-text"><span>'+escape(title)+'</span><small>'+dateLabel(row.date)+' · '+escape(detail)+'</small></div>'
-        +'<b class="'+(debit?'bank-debit':'')+'">'+(debit?'−':'')+money(row.amount)+'</b></div>'};
+        +'<b class="'+(debit?'bank-debit':'')+'">'+(debit || transferOut?'−':account?'+':'')+money(row.amount)+'</b></div>'};
     })
   ].sort((a,b)=>b.date.localeCompare(a.date));
-  $('#view').innerHTML = bankTabs()+'<section class="section"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('statement')+'</span>Extrato</h2></div>'
+  $('#view').innerHTML = '<section class="statement-page">'+bankTabs()+'<section class="section"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('statement')+'</span>'
+    +(account?'Extrato · '+escape(account.name):'Extrato')+'</h2></div>'
     +'<dl class="statement-summary"><div><dt>Entradas recebidas</dt><dd class="bank-credit">'+money(received)+'</dd></div>'
     +'<div><dt>Saídas registradas</dt><dd>'+money(spent)+'</dd></div></dl>'
     +'<div class="bank-movement-actions"><button class="primary" data-add="income">+ Nova entrada</button>'
-    +(banks.length ? '<button class="card-secondary" data-bank-out>Registrar saída</button>' : '')
-    +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer>Transferir entre contas</button>' : '')
-    +'</div><div class="panel">'+(timeline.length ? timeline.map(row=>row.html).join('') : empty('Nenhuma movimentação neste mês.'))+'</div></section>';
+    +(banks.length ? '<button class="card-secondary" data-bank-out="'+escape(account?.id ?? '')+'">Registrar saída</button>' : '')
+    +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer="'+escape(account?.id ?? '')+'">Transferir entre contas</button>' : '')
+    +'</div><div class="panel">'+(timeline.length ? timeline.map(row=>row.html).join('') : empty('Nenhuma movimentação neste mês.'))+'</div></section></section>';
 }
 function openBankEditor(id) {
   const bank = banks.find(item => item.id === id);
@@ -1168,14 +1202,15 @@ function updateTransferBalances() {
   $('#transferToBalance').textContent = to ? 'Saldo: '+money(to.amount) : '';
   $('#useFullBankBalance').disabled = !from || from.amount<=0;
 }
-function openBankTransfer(outgoing = false) {
+function openBankTransfer(outgoing = false, sourceId) {
   const form = $('#bankTransferForm');
   form.reset();
   form.dataset.outgoing = String(outgoing);
   const options = banks.map(bank=>'<option value="'+escape(bank.id)+'">'+escape(bank.name)+'</option>').join('');
   form.elements.from.innerHTML = '<option value="">Selecione a origem</option>'+options;
   form.elements.to.innerHTML = '<option value="">Selecione o destino</option>'+options;
-  if (banks.length===1) form.elements.from.value = banks[0].id;
+  if (sourceId && banks.some(bank=>bank.id===sourceId)) form.elements.from.value=sourceId;
+  else if (banks.length===1) form.elements.from.value = banks[0].id;
   form.elements.to.required = !outgoing;
   form.elements.to.disabled = outgoing;
   $('#bankDestination').hidden = outgoing;
@@ -1347,9 +1382,10 @@ async function refresh() {
   try {
     const result = await readRemote(connection);
     if (!result.ok) throw new Error(result.error);
+    const syncChanged = syncState !== 'Sincronizado';
     syncState = 'Sincronizado';
     if (result.data.revision!==data.revision) await setData(result.data);
-    else render();
+    else if (syncChanged) render();
     message('');
   } catch {
     syncState = 'Sem conexão';
@@ -1569,8 +1605,14 @@ $('#view').onclick=event=>{
     location.hash=button.dataset.openPage;
     return;
   }
-  if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
-  if (button.hasAttribute('data-bank-out')) { openBankTransfer(true); return; }
+  if (button.dataset.selectBank && banks.some(bank=>bank.id===button.dataset.selectBank)) {
+    selectedBankId=button.dataset.selectBank;
+    renderBanks();
+    $('#view').querySelector('[data-select-bank][aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
+  if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(false,button.dataset.bankTransfer); return; }
+  if (button.hasAttribute('data-bank-out')) { openBankTransfer(true,button.dataset.bankOut); return; }
   if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
   if (button.dataset.selectCard && cardFor(button.dataset.selectCard)) {
     selectedCardId=button.dataset.selectCard;
@@ -1624,7 +1666,68 @@ $('#pageBack').onclick=()=>{
   if (route===menuChild) { menuChild=''; location.hash='menu'; return; }
   location.hash=route==='extrato' || route==='ganhos' ? 'bancos' : route==='investimentos' ? 'menu' : 'inicio';
 };
+function renderProfileAvatar(element,photo) {
+  element.textContent=profileName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '◎';
+  if (!/^data:image\/(?:jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(photo)) return;
+  const image=document.createElement('img');
+  image.src=photo;
+  image.alt='';
+  element.replaceChildren(image);
+}
+function previewProfilePhoto() {
+  renderProfileAvatar($('#profilePhotoPreview'),profilePhotoDraft);
+  $('#removeProfilePhoto').hidden=!profilePhotoDraft;
+}
+$('#profilePhotoFile').onchange=async event=>{
+  const file=event.currentTarget.files[0];
+  if (!file) return;
+  const revision=++profilePhotoRequest;
+  const status=$('#profileStatus');
+  const save=$('#saveProfile');
+  if (file.size>15000000 || !/^image\/(?:jpeg|png|webp|heic|heif|avif)$/i.test(file.type)) {
+    save.disabled=false;
+    status.textContent='Escolha uma foto do aparelho de até 15 MB.';
+    return;
+  }
+  const url=URL.createObjectURL(file);
+  save.disabled=true;
+  status.textContent='Preparando a foto…';
+  try {
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    if (revision!==profilePhotoRequest) return;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=160;
+    const side=Math.min(image.naturalWidth,image.naturalHeight);
+    const context=canvas.getContext('2d');
+    context.fillStyle='#fff';
+    context.fillRect(0,0,160,160);
+    context.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,160,160);
+    profilePhotoDraft=canvas.toDataURL('image/jpeg',.83);
+    previewProfilePhoto();
+    status.textContent='';
+  } catch {
+    if (revision===profilePhotoRequest) status.textContent='Não foi possível abrir esta foto. Experimente uma imagem JPG ou PNG.';
+  } finally {
+    URL.revokeObjectURL(url);
+    if (revision===profilePhotoRequest) save.disabled=false;
+  }
+};
+$('#removeProfilePhoto').onclick=()=>{
+  profilePhotoRequest++;
+  profilePhotoDraft='';
+  $('#profilePhotoFile').value='';
+  $('#saveProfile').disabled=false;
+  $('#profileStatus').textContent='';
+  previewProfilePhoto();
+};
 $('#settings').onclick=()=>{
+  profilePhotoRequest++;
+  profilePhotoDraft=profilePhoto;
+  $('#profilePhotoFile').value='';
+  $('#saveProfile').disabled=false;
+  previewProfilePhoto();
   $('#profileForm').elements.displayName.value=profileName;
   $('#profileStatus').textContent='';
   $('#profileDialog').showModal();
@@ -1636,9 +1739,14 @@ $('#profileSettings').onclick=()=>{
 $('#profileForm').onsubmit=event=>{
   event.preventDefault();
   const name=event.currentTarget.elements.displayName.value.trim();
-  try { localStorage.setItem(profileNameKey,name); }
-  catch { $('#profileStatus').textContent='Não foi possível salvar o nome neste aparelho.'; return; }
+  if ($('#saveProfile').disabled) return;
+  try {
+    if (profilePhotoDraft!==profilePhoto) localStorage.setItem(profilePhotoKey,profilePhotoDraft);
+    localStorage.setItem(profileNameKey,name);
+  }
+  catch { $('#profileStatus').textContent='Não foi possível salvar o perfil neste aparelho.'; return; }
   profileName=name;
+  profilePhoto=profilePhotoDraft;
   $('#profileDialog').close();
   render();
 };
@@ -1730,7 +1838,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=51',location.href);
+  const url=new URL('./?v=52',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
