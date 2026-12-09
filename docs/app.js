@@ -183,6 +183,9 @@ const dashboardPaths = {
   card:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>',
   bank:'<path d="M3 9h18L12 4 3 9Zm1 11h16M7 10v7m5-7v7m5-7v7"/>',
   chart:'<path d="M4 5v15h16M7 15l4-4 3 2 6-7m-4 0h4v4"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/>',
+  profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3-7 8-7s8 3 8 7"/>',
+  settings:'<path d="M4 6h16M4 12h16M4 18h16M8 4v4m7 2v4m-5 2v4"/>',
   eye:'<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   eyeOff:'<path d="m3 3 18 18M9.5 6.4A10 10 0 0 1 12 6c6 0 10 6 10 6a16 16 0 0 1-3.1 3.2M6.4 8a17 17 0 0 0-4.4 4s4 6 10 6a10 10 0 0 0 3-.5"/>'
 };
@@ -192,11 +195,11 @@ function dashboardIcon(name) {
 function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
-  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu'].includes(route) ? route : 'inicio';
+  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu','agenda'].includes(route) ? route : 'inicio';
   document.documentElement.dataset.screen=page;
   if (!['cartoes','bancos','extrato'].includes(page)) setWalletTheme();
   $('#pageBack').hidden=page==='inicio';
-  const navPage = page==='extrato' ? 'bancos' : page==='investimentos' ? 'menu' : page;
+  const navPage = page==='extrato' ? 'bancos' : ['investimentos','agenda'].includes(page) ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
@@ -221,13 +224,9 @@ function render() {
   const debts = rows.filter(row=>row.type==='debt');
   const incomes = rows.filter(row=>row.type==='income');
   const due = debts.filter(row=>!row.paid);
+  if (page==='agenda') { renderDebtAgenda(debtAgenda(debts),detailId); return; }
   if (page==='inicio') {
-    const final = debts.filter(row=>row.total>1 && row.current===row.total);
-    const soon = debts.filter(row=>row.total>1 && row.total-row.current===1).flatMap(row=>{
-      const last = relatedInstallments(row,data.rows).find(candidate=>candidate.current===row.total && candidate.date>row.date);
-      return last ? [last] : [];
-    });
-    const coming = due.filter(row=>row.date>=today()).slice(0,5);
+    const {final,soon,coming}=debtAgenda(debts);
     const paid = sum(debts)-sum(due);
     const received = sum(incomes.filter(row=>row.paid));
     const paidPercent = sum(debts) ? Math.round(100*paid/sum(debts)) : 0;
@@ -264,8 +263,8 @@ function render() {
       +'<section class="section dashboard-areas"><h2>Suas finanças</h2><div class="dashboard-area-grid">'+[
         ['dividas','debt','Dívidas'],['cartoes','card','Cartões'],['bancos','bank','Bancos'],['investimentos','chart','Investimentos']
       ].map(([route,icon,label])=>'<button data-open-page="'+route+'"><span>'+dashboardIcon(icon)+'</span>'+label+'</button>').join('')+'</div></section>'
-      +'<section class="section home-agenda"><div class="section-head"><h2>Agenda do mês</h2><button class="home-link" data-open-page="dividas">Ver dívidas</button></div>'
-      +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming,row=>dateLabel(row.date)+' · '+homeMoney(row.amount))+'</div>' : '')
+      +'<section class="section home-agenda"><div class="section-head"><h2>Agenda do mês</h2><button class="home-link" data-open-page="agenda">Abrir agenda</button></div>'
+      +(coming.length ? '<div class="agenda-block"><h3>Próximos vencimentos</h3>'+alerts(coming.slice(0,5),row=>dateLabel(row.date)+' · '+homeMoney(row.amount))+'</div>' : '')
       +(final.length ? installmentSummary(final,'Últimas parcelas',row=>'Termina neste mês · '+dateLabel(row.date)+' · '+homeMoney(row.amount)) : '')
       +(soon.length ? installmentSummary(soon,'Falta só mais uma',row=>'Última parcela em '+dateLabel(row.date)+' · '+homeMoney(row.amount)) : '')
       +(!coming.length && !final.length && !soon.length ? '<p class="empty">Nenhum aviso neste mês.</p>' : '')+'</section>';
@@ -273,23 +272,57 @@ function render() {
   }
   if (page==='dividas') {
     const selected = debts.filter(row=>debtPeriod(row.date)===period);
-    $('#view').innerHTML = '<section class="module-page"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('debt')+'</span>Dívidas</h2><div class="debt-actions"><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
+    $('#view').innerHTML = '<section class="module-page"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('debt')+'</span>Dívidas</h2><div class="debt-actions"><button data-open-page="agenda" class="home-link">Agenda</button><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
     return;
   }
 
 }
+function debtAgenda(debts) {
+  const final=debts.filter(row=>row.total>1 && row.current===row.total);
+  const soon=debts.filter(row=>row.total>1 && row.total-row.current===1).flatMap(row=>{
+    const last=relatedInstallments(row,data.rows).find(candidate=>candidate.current===row.total && candidate.date>row.date);
+    return last ? [last] : [];
+  });
+  const coming=debts.filter(row=>!row.paid && row.date>=today());
+  return {coming,final,soon};
+}
+function renderDebtAgenda(agenda,filter) {
+  const sections=[
+    ['coming','Próximos vencimentos','calendar','Em aberto'],
+    ['final','Últimas parcelas','debt','Libera após este mês'],
+    ['soon','Falta só mais uma','chart','Libera após a última parcela']
+  ];
+  const current=sections.some(([id])=>id===filter) ? filter : 'coming';
+  const [,title,icon,totalLabel]=sections.find(([id])=>id===current);
+  const rows=agenda[current];
+  const cards=rows.map(row=>'<button type="button" class="debt-agenda-card" data-edit="'+escape(row.id)+'">'
+    +'<span class="debt-agenda-date">'+dateLabel(row.date)+'</span><strong>'+escape(row.name)+'</strong>'
+    +'<span class="debt-agenda-amount">'+homeMoney(row.amount)+'</span>'
+    +(row.total>1?'<small>Parcela '+row.current+'/'+row.total+'</small>':'')+'</button>').join('');
+  $('#view').innerHTML='<section class="debt-agenda"><div class="section-head"><h2>Agenda de dívidas</h2></div>'
+    +'<div class="agenda-categories" role="group" aria-label="Filtro da agenda">'+sections.map(([id,label,symbol])=>
+      '<button type="button" data-open-page="agenda/'+id+'" aria-pressed="'+(id===current)+'">'+dashboardIcon(symbol)
+      +'<span>'+label+'</span><strong>'+agenda[id].length+'</strong></button>').join('')+'</div>'
+    +'<div class="debt-agenda-summary"><span class="menu-icon">'+dashboardIcon(icon)+'</span><div><h3>'+title+'</h3><p>'+totalLabel+'</p></div><strong>'+homeMoney(sum(rows))+'</strong></div>'
+    +'<div class="debt-agenda-grid">'+(cards || empty('Nenhuma dívida nesta categoria para o mês escolhido.'))+'</div></section>';
+}
 function renderMenu() {
   $('#month').textContent='Menu';
   const groups = [
-    ['Organizar contas','debt',[['Ver dívidas','data-open-page="dividas"'],['Lançar por mensagem','data-debt-chat'],['Registrar entrada','data-add="income"']]],
-    ['Cartões e bancos','card',[['Meus cartões','data-open-page="cartoes"'],['Contas bancárias','data-open-page="bancos"'],['Extrato','data-open-page="extrato"']]],
-    ['Investimentos','chart',[['Meus investimentos','data-open-page="investimentos"']]],
-    ['Perfil e configurações','bank',[['Meu perfil','data-open-profile'],['Acesso e backup','data-connect']]]
+    ['Dívidas','debt',[
+      ['Ver dívidas','debt','data-open-page="dividas"'],['Próximos vencimentos','calendar','data-open-page="agenda/coming"'],
+      ['Últimas parcelas','debt','data-open-page="agenda/final"'],['Falta só mais uma','chart','data-open-page="agenda/soon"'],
+      ['Lançar por mensagem','statement','data-debt-chat'],['Registrar entrada','income','data-add="income"']]],
+    ['Cartões e bancos','card',[
+      ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"']]],
+    ['Investimentos','chart',[['Meus investimentos','chart','data-open-page="investimentos"']]]
   ];
   const open = new Set([...document.querySelectorAll('.menu-group[open]')].map(group=>group.dataset.menuGroup));
-  $('#view').innerHTML='<div class="menu-groups">'+groups.map(([title,icon,items],i)=>
+  const shortcuts='<div class="menu-personal"><button type="button" data-open-profile><span class="menu-icon">'+dashboardIcon('profile')+'</span>Meu perfil</button>'
+    +'<button type="button" data-connect><span class="menu-icon">'+dashboardIcon('settings')+'</span>Configurações</button></div>';
+  $('#view').innerHTML='<div class="menu-groups">'+shortcuts+groups.map(([title,icon,items],i)=>
     '<details class="menu-group" data-menu-group="'+i+'"'+(open.has(String(i))?' open':'')+'><summary><span class="menu-icon">'+dashboardIcon(icon)+'</span>'+title+'<span class="menu-chevron" aria-hidden="true">⌄</span></summary>'
-    +'<div class="menu-children">'+items.map(([label,action])=>'<button type="button" '+action+'>'+label+'<span aria-hidden="true">›</span></button>').join('')
+    +'<div class="menu-children menu-tile-grid">'+items.map(([label,symbol,action])=>'<button type="button" '+action+'><span class="menu-tile-icon">'+dashboardIcon(symbol)+'</span>'+label+'</button>').join('')
     +'</div></details>').join('')+'</div>';
 }
 function renderRedemptions(items) {
@@ -1602,7 +1635,8 @@ $('#view').onclick=event=>{
   if (button.hasAttribute('data-retry-sync')) { void refresh(); return; }
   if (button.hasAttribute('data-open-profile')) { $('#settings').click(); return; }
   if (button.dataset.openPage) {
-    if (page==='menu') menuChild=button.dataset.openPage;
+    if (page==='menu') menuChild=button.dataset.openPage.split('/')[0];
+    if (page==='dividas' && button.dataset.openPage==='agenda') menuChild='agenda-from-debts';
     location.hash=button.dataset.openPage;
     return;
   }
@@ -1664,6 +1698,7 @@ function openSettings(entry=false) {
 $('#pageBack').onclick=()=>{
   const [route,detailId]=location.hash.slice(1).split('/');
   if (detailId && route==='investimentos') { location.hash='investimentos'; return; }
+  if (route==='agenda' && menuChild==='agenda-from-debts') { menuChild=''; location.hash='dividas'; return; }
   if (route===menuChild) { menuChild=''; location.hash='menu'; return; }
   location.hash=route==='extrato' || route==='ganhos' ? 'bancos' : route==='investimentos' ? 'menu' : 'inicio';
 };
@@ -1815,10 +1850,6 @@ $('#settings').onclick=()=>{
   $('#profileStatus').textContent='';
   $('#profileDialog').showModal();
 };
-$('#profileSettings').onclick=()=>{
-  $('#profileDialog').close();
-  openSettings();
-};
 $('#profileForm').onsubmit=event=>{
   event.preventDefault();
   const name=event.currentTarget.elements.displayName.value.trim();
@@ -1921,7 +1952,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=53',location.href);
+  const url=new URL('./?v=54',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

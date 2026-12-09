@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=53") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=54") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -910,3 +910,40 @@ nav button[aria-current="page"] { color: #2250c9; background: #ecf2ff; }
 #profileCropCanvas:active { cursor: grabbing; }
 #profileCropZoom { background: transparent; border: 0; padding: 0; accent-color: var(--accent); }
 .profile-crop-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+
+.menu-personal, .menu-tile-grid, .debt-agenda-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.menu-personal button, .menu-tile-grid button {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 62px;
+  padding: 8px;
+  border: 1px solid var(--app-tile);
+  border-radius: 16px 16px 16px 6px;
+  background: var(--app-wash);
+  text-align: left;
+  color: var(--app-ink);
+  font-weight: 670;
+  overflow-wrap: anywhere;
+}
+.menu-personal button { padding: 9px; }
+.menu-personal button:nth-child(2) .menu-icon { background: #e3f58f; color: #334608; }
+.menu-tile-grid button { min-height: 60px; font-size: .85rem; }
+.menu-tile-grid .menu-tile-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #fff; color: var(--app-accent); }
+.menu-tile-icon svg, .agenda-categories svg { width: 19px; height: 19px; }
+.agenda-categories { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 12px 0; }
+.agenda-categories button { display: grid; gap: 4px; justify-items: start; align-content: start; padding: 8px; border-radius: 16px 16px 16px 6px; background: var(--app-wash); color: var(--app-ink); text-align: left; font-size: .77rem; }
+.agenda-categories button[aria-pressed="true"] { background: var(--app-ink); color: #fff; }
+.agenda-categories button strong { font-size: 1rem; }
+.debt-agenda-summary { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 8px; margin-bottom: 10px; padding: 10px; border: 1px solid var(--app-tile); border-radius: 16px; }
+.debt-agenda-summary h3 { margin: 0; font-size: .95rem; }
+.debt-agenda-summary p { color: var(--muted); font-size: .76rem; }
+.debt-agenda-card { display: grid; justify-items: start; align-content: start; gap: 4px; min-width: 0; min-height: 105px; padding: 10px; border: 1px solid var(--app-tile); border-radius: 17px 17px 17px 7px; background: var(--app-wash); color: var(--app-ink); text-align: left; overflow-wrap: anywhere; }
+.debt-agenda-card .debt-agenda-date { padding: 3px 7px; border-radius: 8px; background: #fff; font-size: .76rem; }
+.debt-agenda-card .debt-agenda-amount { font-size: .92rem; font-weight: 720; }
+.debt-agenda-grid > .empty { grid-column: 1 / -1; }
