@@ -169,6 +169,7 @@ function syncCalendarMonth() {
   return true;
 }
 const dashboardPaths = {
+  orbit:'<path d="M5 12a7 7 0 1 1 14 0 7 7 0 0 1-14 0Z"/><path d="M2 15c3-4 7-6 14-6 3 0 5 1 6 2M20 3v4m-2-2h4"/>',
   debt:'<path d="M7 3h10l3 3v15H4V6a3 3 0 0 1 3-3Zm0 6h10M7 13h10m-10 4h7"/>',
   income:'<path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/>',
   transfer:'<path d="M3 8h16m-4-4 4 4-4 4m6 4H5m4-4-4 4 4 4"/>',
@@ -186,6 +187,8 @@ function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
   page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu'].includes(route) ? route : 'inicio';
+  document.documentElement.dataset.screen=page;
+  if (page!=='cartoes') setWalletTheme();
   $('#pageBack').hidden=page==='inicio';
   const navPage = page==='extrato' ? 'bancos' : page==='investimentos' ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
@@ -234,6 +237,7 @@ function render() {
     }
     const bankView = homeMetric==='banks';
     $('#view').innerHTML = '<section class="home-overview home-dashboard" aria-label="Resumo financeiro">'
+      +'<div class="dashboard-deco" aria-hidden="true">'+dashboardIcon('orbit')+'</div>'
       +'<div class="dashboard-top">'+(profileName ? '<p>Olá, '+escape(profileName)+'</p>' : '<p>Visão geral</p>')
       +'<button class="icon dashboard-eye" type="button" data-home-visibility aria-label="Ocultar valores no início" aria-pressed="'+hideHomeAmounts+'">'
       +dashboardIcon(hideHomeAmounts?'eyeOff':'eye')+'</button></div>'
@@ -263,7 +267,7 @@ function render() {
   }
   if (page==='dividas') {
     const selected = debts.filter(row=>debtPeriod(row.date)===period);
-    $('#view').innerHTML = '<section><div class="section-head"><h2>Dívidas</h2><div class="debt-actions"><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
+    $('#view').innerHTML = '<section class="module-page"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('debt')+'</span>Dívidas</h2><div class="debt-actions"><button data-add="debt" class="card-secondary">+ Nova dívida</button><button data-debt-chat class="primary">Lançar por chat</button></div></div><div class="tabs">'+[['05','Dia 05'],['20','Dia 20'],['23','Dia 23'],['other','Outras datas']].map(([id,label])=>'<button data-period="'+id+'" class="'+(id===period?'selected':'')+'" aria-pressed="'+(id===period)+'">'+label+'</button>').join('')+'</div><p class="summary">Em aberto '+money(sum(selected.filter(row=>!row.paid)))+' · Total '+money(sum(selected))+'</p>'+list(selected)+'</section>';
     return;
   }
 
@@ -340,7 +344,7 @@ function renderInvestments(id=location.hash.slice(1).split('/')[1]) {
     void fetchCdiHistory();
     return;
   }
-  $('#view').innerHTML = '<section class="hero bank-total"><div class="hero-main"><p>'+(tracked && associated.length===investments.length?'Saldo bruto acompanhado':'Saldo total informado')+'</p><strong>'+money(tracked && associated.length===investments.length ? gross : total)+'</strong></div>'
+  $('#view').innerHTML = '<section class="hero bank-total module-hero"><span class="module-sticker">'+dashboardIcon('chart')+'</span><div class="hero-main"><p>'+(tracked && associated.length===investments.length?'Saldo bruto acompanhado':'Saldo total informado')+'</p><strong>'+money(tracked && associated.length===investments.length ? gross : total)+'</strong></div>'
     +(tracked ? '<dl class="investment-projection"><div><dt>'+(associated.length===investments.length?'Saldo total informado':'Saldo bruto com CDI calculado')+'</dt><dd>'+money(associated.length===investments.length?total:gross)+'</dd></div>'
       +'<div><dt>Saldo líquido acompanhado</dt><dd>'+(liquid?money(net):'—')+'</dd></div></dl>' : '')
     +'</section>'
@@ -653,6 +657,23 @@ function savedBrand(form) {
   const value = form.querySelector('[data-brand-editor]').readAppearance();
   return value.institution || value.color || value.logo ? value : undefined;
 }
+function setWalletTheme(color) {
+  const root = document.documentElement;
+  root.classList.toggle('wallet-theme',!!color);
+  const theme = $('meta[name="theme-color"]');
+  const nextColor = color || '#ffffff';
+  if (theme?.content!==nextColor) theme?.setAttribute('content',nextColor);
+  if (!color) {
+    root.style.removeProperty('--wallet-color');
+    root.style.removeProperty('--wallet-on-color');
+    return;
+  }
+  const rgb = color.slice(1).match(/.{2}/g).map(byte=>parseInt(byte,16)/255);
+  const linear = rgb.map(channel=>channel<=.04045 ? channel/12.92 : ((channel+.055)/1.055)**2.4);
+  const luminance = .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+  root.style.setProperty('--wallet-color',color);
+  root.style.setProperty('--wallet-on-color',luminance>.179 ? '#000000' : '#ffffff');
+}
 function renderCards() {
   const cards = [...defaultCards,...customCards];
   const card = cardFor(selectedCardId) ?? cards[0];
@@ -670,6 +691,7 @@ function renderCards() {
   const percent = hasLimit && limit>0 ? Math.min(100,Math.round(100*used/limit)) : null;
   const id = escape(card.id);
   const info = brandFor(card.name,cardBrands[card.id]);
+  setWalletTheme(info.color);
   const dueDate = shifted(month+'-'+card.day,0);
   const days = new Map();
   for (const row of [...monthRows].sort((a,b)=>a.date.localeCompare(b.date))) {
@@ -678,22 +700,27 @@ function renderCards() {
   }
   const movements = [...days].map(([date,rows])=>'<section class="wallet-day"><h3>Vencimento em '+dateLabel(date)+'</h3>'+list(rows)+'</section>').join('');
 
-  $('#view').innerHTML = '<section class="wallet"><div class="section-head"><h2>Cartões de crédito</h2><button class="card-secondary" data-card-add>+ Novo cartão</button></div>'
+  $('#view').innerHTML = '<section class="wallet"><section class="wallet-top" aria-labelledby="walletTitle">'
+    +'<div class="section-head"><h2 id="walletTitle">Cartões de crédito</h2><button class="wallet-add" data-card-add>+ Novo cartão</button></div>'
     +'<div class="wallet-selector" role="group" aria-label="Escolher cartão">'+cards.map(item=>{
       const brand = brandFor(item.name,cardBrands[item.id]);
       return '<button type="button" data-select-card="'+escape(item.id)+'" aria-pressed="'+(item.id===card.id)+'">'
         +brandBadge(brand)+'<span>'+escape(item.name)+'</span></button>';
     }).join('')+'</div>'
-    +'<article class="wallet-card" style="--bank-color:'+info.color+'"><div class="wallet-art"><div class="brand-heading">'+brandBadge(info)+'<h3>'+escape(card.name)+'</h3></div>'
-    +'<span class="wallet-chip" aria-hidden="true"></span></div>'
-    +'<div class="wallet-invoice"><p>Fatura em aberto</p><strong>'+money(invoice)+'</strong><small>Vencimento da fatura · '+dateLabel(dueDate)+'</small></div></article>'
+    +'<article class="wallet-card"><svg class="wallet-doodle" aria-hidden="true" viewBox="0 0 200 140" fill="none">'
+    +'<path d="M22 100C49 107 60 25 113 29s36 79 78 37M40 127c30 1 51-44 81-40 24 4 29 30 57 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+    +'<circle cx="151" cy="49" r="35" stroke="currentColor" stroke-width="1.5"/><path d="M35 35h20m-10-10v20m123 70h14m-7-7v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    +'<div class="wallet-invoice"><p>Fatura em aberto <span class="wallet-card-name">'+escape(card.name)+'</span></p><strong>'+money(invoice)+'</strong><small>Vence em '+dateLabel(dueDate)+'</small></div>'
+    +'<div class="wallet-art" aria-hidden="true">'+brandBadge(info)+'<span class="wallet-chip"></span><span class="wallet-art-line"></span></div></article></section>'
     +'<section class="wallet-limits"><div class="wallet-available"><h3>Limite disponível estimado</h3><strong>'+available+'</strong></div>'
     +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')
-    +'<dl class="wallet-limit-values"><div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Limite total</dt><dd>'+(hasLimit?money(limit):'A informar')+'</dd></div></dl>'
-    +'<div class="wallet-actions"><button data-card-limit="'+id+'" class="card-secondary">Editar cartão</button>'
-    +(hasLimit ? '<button data-card-increase="'+id+'" class="card-secondary">Registrar aumento</button>' : '')
-    +'<button class="primary" data-card-purchase="'+id+'">+ Lançar compra</button></div></section>'
-    +'<section class="wallet-movements"><h3>Movimentações do mês</h3>'
+    +'<dl class="wallet-limit-values"><div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Limite total</dt><dd>'+(hasLimit?money(limit):'A informar')+'</dd></div></dl></section>'
+    +'<section class="wallet-quick" aria-labelledby="walletActions"><h3 id="walletActions">Ações do cartão</h3>'
+    +'<div class="wallet-actions"><button class="wallet-purchase" data-card-purchase="'+id+'"><span>'+dashboardIcon('card')+'</span>Lançar compra</button>'
+    +'<button data-card-limit="'+id+'"><span>'+dashboardIcon('debt')+'</span>Editar cartão</button>'
+    +(hasLimit ? '<button data-card-increase="'+id+'"><span>'+dashboardIcon('chart')+'</span>Registrar aumento</button>' : '')
+    +'</div></section>'
+    +'<section class="wallet-movements"><div class="section-head"><h3>Movimentações do mês</h3>'+dashboardIcon('statement')+'</div>'
     +(movements || empty('Nenhuma compra ou parcela registrada neste mês.'))+'</section></section>';
   const strip = $('#view').querySelector('.wallet-selector');
   if (strip) strip.scrollLeft=scrollLeft;
@@ -1081,7 +1108,7 @@ function renderBanks() {
       +'</small></span></button><b>'+money(bank.amount)+'</b></div>';
   }).join('') || empty('Nenhuma conta cadastrada.');
   const total = banks.reduce((value, bank) => value + bank.amount, 0);
-  $('#view').innerHTML = bankTabs()+'<section class="hero bank-total"><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
+  $('#view').innerHTML = bankTabs()+'<section class="hero bank-total module-hero"><span class="module-sticker">'+dashboardIcon('bank')+'</span><div class="hero-main"><p>Saldo total informado</p><strong>'+money(total)+'</strong></div></section>'
     +'<section class="section"><div class="section-head"><h2>Minhas contas</h2><button class="primary" data-bank-add>+ Nova conta</button></div><div class="panel">'+accounts+'</div></section>';
 }
 function bankTabs() {
@@ -1106,7 +1133,7 @@ function renderStatement() {
         +'<b class="'+(debit?'bank-debit':'')+'">'+(debit?'−':'')+money(row.amount)+'</b></div>'};
     })
   ].sort((a,b)=>b.date.localeCompare(a.date));
-  $('#view').innerHTML = bankTabs()+'<section class="section"><div class="section-head"><h2>Extrato</h2></div>'
+  $('#view').innerHTML = bankTabs()+'<section class="section"><div class="section-head"><h2 class="module-title"><span>'+dashboardIcon('statement')+'</span>Extrato</h2></div>'
     +'<dl class="statement-summary"><div><dt>Entradas recebidas</dt><dd class="bank-credit">'+money(received)+'</dd></div>'
     +'<div><dt>Saídas registradas</dt><dd>'+money(spent)+'</dd></div></dl>'
     +'<div class="bank-movement-actions"><button class="primary" data-add="income">+ Nova entrada</button>'
@@ -1703,7 +1730,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=50',location.href);
+  const url=new URL('./?v=51',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
