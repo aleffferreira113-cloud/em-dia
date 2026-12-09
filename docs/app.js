@@ -264,21 +264,22 @@ function restoreNavigation() {
 function render() {
   syncCalendarMonth();
   const [route,detailId] = location.hash.slice(1).split('/');
-  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu','agenda'].includes(route) ? route : 'inicio';
+  page = route==='ganhos' ? 'extrato' : ['dividas','extrato','bancos','cartoes','investimentos','menu','agenda','openfinance'].includes(route) ? route : 'inicio';
   document.documentElement.dataset.screen=page;
   if (!['cartoes','bancos','extrato'].includes(page)) setWalletTheme();
   $('#pageBack').hidden=page==='inicio';
-  const navPage = page==='extrato' ? 'bancos' : ['investimentos','agenda'].includes(page) ? 'menu' : page;
+  const navPage = ['extrato','openfinance'].includes(page) ? 'bancos' : ['investimentos','agenda'].includes(page) ? 'menu' : page;
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
-  const hasMonth=!['bancos','investimentos','menu'].includes(page);
+  const hasMonth=!['bancos','investimentos','menu','openfinance'].includes(page);
   $('.month').classList.toggle('bank-month',!hasMonth);
   $('#monthPickerButton').disabled=!hasMonth;
   if (!hasMonth) setMonthPicker(false);
   else if (!$('#monthPicker').hidden) renderMonthPicker();
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   renderProfileAvatar($('#profileAvatar'),profilePhoto);
+  if (page==='openfinance') { renderOpenFinance(); return; }
   if (page==='menu') { renderMenu(detailId); return; }
   if (page === 'investimentos') {
     renderInvestments(detailId);
@@ -386,7 +387,7 @@ function renderMenu(section) {
       ['Últimas parcelas','debt','data-open-page="agenda/final"'],['Falta só mais uma','chart','data-open-page="agenda/soon"'],
       ['Lançar por mensagem','statement','data-debt-chat'],['Registrar entrada','income','data-add="income"']]],
     ['contas','Cartões e bancos','card',[
-      ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"']]],
+      ['Meus cartões','card','data-open-page="cartoes"'],['Contas bancárias','bank','data-open-page="bancos"'],['Extrato','statement','data-open-page="extrato"'],['Open Finance','transfer','data-open-page="openfinance"']]],
     ['investimentos','Investimentos','chart',[['Meus investimentos','chart','data-open-page="investimentos"']]]
   ];
   const group=groups.find(([id])=>id===section);
@@ -1289,7 +1290,7 @@ function renderBanks() {
     const overview = banks.map(item=>walletOverviewRow('bank',item,getBrand(item),item.amount,'Saldo informado'));
     $('#view').innerHTML='<section class="wallet wallet-overview bank-wallet">'+top+'</section>'
       +walletOverview('Saldo total das contas',sum(banks),overview,'Nenhuma conta cadastrada.',
-        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+'</section>';
+        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+openFinanceShortcut()+'</section>';
     restoreWalletStrip(previous);
     return;
   }
@@ -2166,7 +2167,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=57',location.href);
+  const url=new URL('./?v=58',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -2277,4 +2278,133 @@ $('#reloadApp')?.addEventListener('click',()=>{
   const url = new URL(location.href);
   url.searchParams.set('recarregar',String(Date.now()));
   location.replace(url.href);
+});
+
+let openFinanceState = {connections:null,message:'',needsKey:false,ready:false};
+let openFinanceKey = '';
+let openFinanceBusy = false;
+
+function openFinanceShortcut() {
+  return '<button type="button" class="open-finance-shortcut" data-open-page="openfinance"><span>'+dashboardIcon('transfer')
+    +'</span><span><b>Open Finance</b><small>Conectar um banco</small></span><span aria-hidden="true">›</span></button>';
+}
+function renderOpenFinance() {
+  $('#month').textContent='Open Finance';
+  const {connections,message:status,needsKey,ready} = openFinanceState;
+  $('#view').innerHTML='<section class="wallet open-finance"><div class="wallet-overview-total"><h3>Conexões bancárias</h3>'
+    +'<p>Escolha a instituição aqui e confirme o compartilhamento no seu banco.</p></div>'
+    +'<p role="status">'+escape(status)+'</p>'
+    +(needsKey ? '<form id="openFinanceKey"><label>Chave de proteção<input type="password" name="ownerKey" required autocomplete="off"></label><button class="primary">Desbloquear</button></form>' : '')
+    +'<div class="open-finance-actions">'+(ready?'<button type="button" class="primary" data-open-finance="connect">Conectar banco</button>':'')
+    +'<button type="button" class="card-secondary" data-open-finance="read">'+(ready?'Consultar conexões':'Verificar integração')+'</button></div>'
+    +(connections?.map((bank,bankIndex)=>'<section class="wallet-limits"><h3>'+escape(bank.name || 'Conexão temporariamente indisponível')+'</h3>'
+      +(bank.accounts?.map((account,index)=>'<div class="open-finance-account"><div><b>'+escape(account.name)+'</b><strong>'+money(account.balance)+'</strong>'
+      +(account.updatedAt || bank.updatedAt ? '<small>Atualizado em '+escape(openFinanceDate(account.updatedAt || bank.updatedAt))+'</small>':'')+'</div>'
+      +'<button type="button" class="card-secondary" data-open-finance="balance" data-bank-index="'+bankIndex+'" data-account-index="'+index+'">Consultar saldo no banco</button></div>').join('') || '')+'</section>').join('')
+      || (ready?empty('Nenhuma conta conectada.') : ''))+'</section>';
+  $('#openFinanceKey')?.addEventListener('submit',event=>{
+    event.preventDefault();
+    openFinanceKey=event.currentTarget.elements.ownerKey.value.trim();
+    void runOpenFinance('read');
+  });
+}
+function openFinanceDate(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(date) : 'horário indisponível';
+}
+async function openFinanceApi(action, details={}) {
+  if (!connection || !endpointValid(connection.endpoint)) throw new Error('Sincronize o Em Dia para usar o Open Finance.');
+  const result = await api(connection,{action:'pluggy_'+action,ownerKey:openFinanceKey,...details});
+  if (!result.ok) {
+    openFinanceState.needsKey=result.code==='PLUGGY_OWNER';
+    if (!result.code && result.error==='Operação inválida.') throw new Error('A integração com a Pluggy ainda precisa ser ativada no servidor.');
+    throw new Error(result.error || 'Não foi possível consultar a Pluggy.');
+  }
+  openFinanceState.needsKey=false;
+  return result;
+}
+async function runOpenFinance(action, button) {
+  if (openFinanceBusy) return;
+  openFinanceBusy=true;
+  if (button) button.disabled=true;
+  openFinanceState.message='Consultando a Pluggy…';
+  const status = $('.open-finance [role="status"]');
+  if (status) status.textContent=openFinanceState.message;
+  try {
+    if (action==='connect') {
+      const connect = await openFinanceApi('connect');
+      const itemId = await openPluggyWidget(connect);
+      if (!itemId) {
+        openFinanceState.message='Conexão cancelada.';
+        return;
+      }
+      await openFinanceApi('link',{itemId,flow:connect.flow});
+    }
+    if (action==='balance') {
+      const bank=openFinanceState.connections[Number(button.dataset.bankIndex)];
+      const account=bank.accounts[Number(button.dataset.accountIndex)];
+      const result=await openFinanceApi('balance',{itemId:bank.id,accountId:account.id});
+      account.balance=result.balance;
+      account.updatedAt=result.updatedAt;
+    } else {
+      openFinanceState.connections=(await openFinanceApi('read')).connections;
+    }
+    openFinanceState.ready=true;
+    openFinanceState.message=action==='connect'?'Banco conectado.':action==='balance'?'Saldo consultado agora.':'';
+  } catch (error) {
+    if (openFinanceState.needsKey) {
+      openFinanceKey='';
+      openFinanceState.ready=false;
+      openFinanceState.connections=null;
+    }
+    openFinanceState.message=error instanceof TypeError || error.name==='AbortError' ? 'A conexão demorou. Tente novamente.' : error.message;
+  } finally {
+    openFinanceBusy=false;
+    if (page==='openfinance') renderOpenFinance();
+  }
+}
+function openPluggyWidget({accessToken,connectorIds,flow}) {
+  return new Promise((resolve,reject)=>{
+    const dialog=document.createElement('dialog');
+    dialog.className='pluggy-dialog';
+    const close=document.createElement('button');
+    close.type='button';
+    close.textContent='Voltar ao Em Dia';
+    const iframe=document.createElement('iframe');
+    iframe.title='Conectar banco com Pluggy';
+    iframe.setAttribute('sandbox','allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
+    iframe.src='pluggy-connect.html?v=58';
+    let started=false;
+    const timer=setTimeout(()=>finish('Não foi possível abrir a conexão com a Pluggy.'),15000);
+    function finish(error,itemId) {
+      clearTimeout(timer);
+      window.removeEventListener('message',receive);
+      dialog.remove();
+      if (error) reject(new Error(error));
+      else resolve(itemId);
+    }
+    function receive(event) {
+      if (event.source!==iframe.contentWindow || event.origin!=='null') return;
+      const {type,itemId,flow:responseFlow}=event.data || {};
+      if (type==='em-dia-pluggy-ready' && !started) {
+        started=true;
+        clearTimeout(timer);
+        iframe.contentWindow.postMessage({type:'em-dia-pluggy-start',accessToken,connectorIds,flow},'*');
+      } else if (started && responseFlow===flow) {
+        if (type==='linked' && typeof itemId==='string') finish(null,itemId);
+        else if (type==='closed') finish();
+        else if (type==='error') finish('A Pluggy não concluiu a conexão. Tente novamente.');
+      }
+    }
+    window.addEventListener('message',receive);
+    close.addEventListener('click',()=>finish());
+    dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
+    dialog.append(close,iframe);
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+$('#view').addEventListener('click',event=>{
+  const button=event.target.closest('[data-open-finance]');
+  if (button) void runOpenFinance(button.dataset.openFinance,button);
 });

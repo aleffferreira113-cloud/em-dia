@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Conectar banco · Em Dia</title>
+<script src="https://cdn.pluggy.ai/pluggy-connect/v2.8.2/pluggy-connect.js"></script>
+<script>
+  const parentOrigin = new URL(location.href).origin;
+  addEventListener('message',function start(event) {
+    if (event.source!==parent || event.origin!==parentOrigin || event.data?.type!=='em-dia-pluggy-start') return;
+    removeEventListener('message',start);
+    const {accessToken,connectorIds,flow} = event.data;
+    const send = (type,itemId)=>parent.postMessage({type,flow,itemId},parentOrigin);
+    try {
+      new PluggyConnect({
+        connectToken:accessToken,connectorIds,includeSandbox:false,products:['ACCOUNTS'],
+        onSuccess:({item})=>send('linked',item?.id),
+        onError:()=>send('error'),
+        onClose:()=>send('closed')
+      }).init();
+    } catch {
+      send('error');
+    }
+  });
+  parent.postMessage({type:'em-dia-pluggy-ready'},parentOrigin);
+</script>
+</html>
