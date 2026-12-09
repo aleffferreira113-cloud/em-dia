@@ -38,6 +38,7 @@ const profilePhotoKey = 'em-dia-profile-photo';
 let profilePhoto = localStorage.getItem(profilePhotoKey) || '';
 let profilePhotoDraft = '';
 let profilePhotoRequest = 0;
+let profileCrop = null;
 let profileName = localStorage.getItem(profileNameKey) || '';
 let edit = null;
 let editingInstallments = [];
@@ -1677,56 +1678,138 @@ function renderProfileAvatar(element,photo) {
 function previewProfilePhoto() {
   renderProfileAvatar($('#profilePhotoPreview'),profilePhotoDraft);
   $('#removeProfilePhoto').hidden=!profilePhotoDraft;
+  $('#editProfilePhoto').hidden=!profilePhotoDraft;
+}
+const cropCanvas = $('#profileCropCanvas');
+const cropZoom = $('#profileCropZoom');
+function drawProfileCrop() {
+  if (!profileCrop) return;
+  const {image,turns}=profileCrop;
+  const size=cropCanvas.width;
+  const zoom=Number(cropZoom.value);
+  const [width,height]=turns%2 ? [image.naturalHeight,image.naturalWidth] : [image.naturalWidth,image.naturalHeight];
+  const scale=zoom*size/Math.min(width,height);
+  const maxX=(width*scale-size)/2;
+  const maxY=(height*scale-size)/2;
+  profileCrop.x=Math.min(maxX,Math.max(-maxX,profileCrop.x));
+  profileCrop.y=Math.min(maxY,Math.max(-maxY,profileCrop.y));
+  const context=cropCanvas.getContext('2d');
+  context.fillStyle='#fff';
+  context.fillRect(0,0,size,size);
+  context.save();
+  context.translate(size/2+profileCrop.x,size/2+profileCrop.y);
+  context.rotate(turns*Math.PI/2);
+  const drawWidth=image.naturalWidth*scale;
+  const drawHeight=image.naturalHeight*scale;
+  context.drawImage(image,-drawWidth/2,-drawHeight/2,drawWidth,drawHeight);
+  context.restore();
+}
+function closeProfileCrop() {
+  profilePhotoRequest++;
+  profileCrop=null;
+  $('#profileCrop').hidden=true;
+  $('#profilePhotoFile').value='';
+  $('#saveProfile').disabled=false;
+}
+async function openProfileCrop(source) {
+  closeProfileCrop();
+  const request=profilePhotoRequest;
+  const status=$('#profileStatus');
+  $('#saveProfile').disabled=true;
+  status.textContent='Preparando a foto…';
+  try {
+    const image=new Image();
+    image.src=source;
+    await image.decode();
+    if (request!==profilePhotoRequest) return;
+    if (!image.naturalWidth || !image.naturalHeight) throw Error('Imagem vazia');
+    profileCrop={image,x:0,y:0,turns:0};
+    cropZoom.value='1';
+    $('#profileCrop').hidden=false;
+    drawProfileCrop();
+    status.textContent='';
+    $('#profileCrop').scrollIntoView({block:'nearest'});
+  } catch {
+    if (request!==profilePhotoRequest) return;
+    closeProfileCrop();
+    status.textContent='Não foi possível abrir esta foto. Experimente uma imagem JPG ou PNG.';
+  }
 }
 $('#profilePhotoFile').onchange=async event=>{
   const file=event.currentTarget.files[0];
   if (!file) return;
-  const revision=++profilePhotoRequest;
-  const status=$('#profileStatus');
-  const save=$('#saveProfile');
   if (file.size>15000000 || !/^image\/(?:jpeg|png|webp|heic|heif|avif)$/i.test(file.type)) {
-    save.disabled=false;
-    status.textContent='Escolha uma foto do aparelho de até 15 MB.';
+    closeProfileCrop();
+    $('#profileStatus').textContent='Escolha uma foto do aparelho de até 15 MB.';
     return;
   }
   const url=URL.createObjectURL(file);
-  save.disabled=true;
-  status.textContent='Preparando a foto…';
-  try {
-    const image=new Image();
-    image.src=url;
-    await image.decode();
-    if (revision!==profilePhotoRequest) return;
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=160;
-    const side=Math.min(image.naturalWidth,image.naturalHeight);
-    const context=canvas.getContext('2d');
-    context.fillStyle='#fff';
-    context.fillRect(0,0,160,160);
-    context.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,160,160);
-    profilePhotoDraft=canvas.toDataURL('image/jpeg',.83);
-    previewProfilePhoto();
-    status.textContent='';
-  } catch {
-    if (revision===profilePhotoRequest) status.textContent='Não foi possível abrir esta foto. Experimente uma imagem JPG ou PNG.';
-  } finally {
-    URL.revokeObjectURL(url);
-    if (revision===profilePhotoRequest) save.disabled=false;
-  }
+  try { await openProfileCrop(url); }
+  finally { URL.revokeObjectURL(url); }
 };
+$('#editProfilePhoto').onclick=()=>{
+  if (profilePhotoDraft) void openProfileCrop(profilePhotoDraft);
+};
+cropZoom.oninput=drawProfileCrop;
+$('#resetProfileCrop').onclick=()=>{
+  if (!profileCrop) return;
+  profileCrop.x=profileCrop.y=0;
+  cropZoom.value='1';
+  drawProfileCrop();
+};
+$('#rotateProfileCrop').onclick=()=>{
+  if (!profileCrop) return;
+  profileCrop.turns=(profileCrop.turns+1)%4;
+  profileCrop.x=profileCrop.y=0;
+  drawProfileCrop();
+};
+cropCanvas.onpointerdown=event=>{
+  if (!profileCrop || !event.isPrimary || event.button!==0) return;
+  profileCrop.drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  cropCanvas.setPointerCapture(event.pointerId);
+};
+cropCanvas.onpointermove=event=>{
+  const drag=profileCrop?.drag;
+  if (!drag || drag.id!==event.pointerId) return;
+  const scale=cropCanvas.width/cropCanvas.getBoundingClientRect().width;
+  profileCrop.x+=(event.clientX-drag.x)*scale;
+  profileCrop.y+=(event.clientY-drag.y)*scale;
+  drag.x=event.clientX;
+  drag.y=event.clientY;
+  drawProfileCrop();
+};
+cropCanvas.onlostpointercapture=()=>{
+  if (profileCrop) profileCrop.drag=null;
+};
+cropCanvas.onkeydown=event=>{
+  const offsets={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]};
+  const offset=offsets[event.key];
+  if (!profileCrop || !offset) return;
+  event.preventDefault();
+  profileCrop.x+=offset[0];
+  profileCrop.y+=offset[1];
+  drawProfileCrop();
+};
+$('#cancelProfileCrop').onclick=()=>{
+  closeProfileCrop();
+  $('#profileStatus').textContent='';
+};
+$('#applyProfileCrop').onclick=()=>{
+  if (!profileCrop) return;
+  profilePhotoDraft=cropCanvas.toDataURL('image/jpeg',.9);
+  closeProfileCrop();
+  previewProfilePhoto();
+};
+$('#profileDialog').addEventListener('close',closeProfileCrop);
 $('#removeProfilePhoto').onclick=()=>{
-  profilePhotoRequest++;
+  closeProfileCrop();
   profilePhotoDraft='';
-  $('#profilePhotoFile').value='';
-  $('#saveProfile').disabled=false;
   $('#profileStatus').textContent='';
   previewProfilePhoto();
 };
 $('#settings').onclick=()=>{
-  profilePhotoRequest++;
+  closeProfileCrop();
   profilePhotoDraft=profilePhoto;
-  $('#profilePhotoFile').value='';
-  $('#saveProfile').disabled=false;
   previewProfilePhoto();
   $('#profileForm').elements.displayName.value=profileName;
   $('#profileStatus').textContent='';
@@ -1838,7 +1921,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=52',location.href);
+  const url=new URL('./?v=53',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

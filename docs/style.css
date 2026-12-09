@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=52") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=53") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -879,3 +879,34 @@ nav button[aria-current="page"] { color: #2250c9; background: #ecf2ff; }
 .profile-photo-preview { width: 76px; height: 76px; background: var(--accent-soft); color: var(--accent); font-size: 1.2rem; font-weight: 720; }
 #profileAvatar { width: 100%; height: 100%; }
 .profile-photo-preview img, #profileAvatar img { width: 100%; height: 100%; object-fit: cover; }
+
+#settings.profile-button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+}
+#profileAvatar { min-width: 0; min-height: 0; }
+.profile-photo-preview { flex: 0 0 76px; }
+.profile-photo-preview img, #profileAvatar img { display: block; min-width: 0; min-height: 0; }
+.profile-photo-field #editProfilePhoto { margin-top: 4px; }
+.profile-crop { margin: 10px 0; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.profile-crop h3 { margin: 0; font-size: 1.04rem; }
+#profileCropCanvas {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--accent);
+  cursor: grab;
+  touch-action: none;
+}
+#profileCropCanvas:active { cursor: grabbing; }
+#profileCropZoom { background: transparent; border: 0; padding: 0; accent-color: var(--accent); }
+.profile-crop-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
