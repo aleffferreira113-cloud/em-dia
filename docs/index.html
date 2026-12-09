@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="em-dia-icon.png?v=55"><link rel="manifest" href="manifest.webmanifest?v=55"><link rel="apple-touch-icon" href="em-dia-icon.png?v=55">
-<link rel="stylesheet" href="style.css?v=55"><title>Em Dia</title>
-<script src="app.js?v=55" defer></script>
-<script src="access.js?v=55" defer></script>
-<script src="bank-import.js?v=55" defer></script>
+<link rel="icon" type="image/png" href="em-dia-icon.png?v=56"><link rel="manifest" href="manifest.webmanifest?v=56"><link rel="apple-touch-icon" href="em-dia-icon.png?v=56">
+<link rel="stylesheet" href="style.css?v=56"><title>Em Dia</title>
+<script src="app.js?v=56" defer></script>
+<script src="access.js?v=56" defer></script>
+<script src="bank-import.js?v=56" defer></script>
 </head>
 <body>
 <main id="personalAccess" class="personal-access" hidden>
 <section class="hero access-panel">
-<div class="brand"><span class="logo"><img src="brand.svg?v=55" alt=""></span> Em Dia</div>
+<div class="brand"><span class="logo"><img src="brand.svg?v=56" alt=""></span> Em Dia</div>
 <h1 id="accessTitle">Acesso ao Em Dia</h1>
 <p class="note" id="accessDescription">Conferindo o acesso…</p>
 <form id="accessForm" hidden>
@@ -27,9 +27,14 @@
 </section>
 </main>
 <div class="app" inert>
-<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=55" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
+<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=56" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
 <main>
-<div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1 id="month">Visão geral</h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
+<div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1><button type="button" id="monthPickerButton" aria-expanded="false" aria-controls="monthPicker"><span id="month">Visão geral</span><span class="month-caret" aria-hidden="true">⌄</span></button></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
+<section id="monthPicker" class="month-picker" aria-label="Escolher mês" hidden>
+<div class="month-year"><button type="button" id="previousYear" class="icon" aria-label="Ano anterior">‹</button><strong id="pickerYear" aria-live="polite"></strong><button type="button" id="nextYear" class="icon" aria-label="Próximo ano">›</button></div>
+<div id="pickerMonths" class="picker-months"></div>
+<button type="button" id="currentMonth" class="home-link">Ir para o mês atual</button>
+</section>
 <div id="notice" role="status"></div><div id="view"><p class="initial-status" role="status">Carregando seus lançamentos…</p></div>
 </main>
 <nav aria-label="Menu principal">
@@ -166,11 +171,20 @@
 <div class="profile-crop-tools"><button type="button" class="card-secondary" id="cancelProfileCrop">Cancelar</button><button type="button" class="primary" id="applyProfileCrop">Usar recorte</button></div>
 </section>
 <label>Como quer ser chamado? <input name="displayName" autocomplete="nickname" maxlength="40" placeholder="Seu nome"></label>
-<p class="note">Seu nome e sua foto ficam salvos neste aparelho.</p>
+<label>Cor das iniciais <select name="avatarTone" id="avatarTone"><option value="lilas">Lilás</option><option value="menta">Menta</option><option value="azul">Azul</option><option value="pessego">Pêssego</option></select></label>
+<p class="note">O perfil fica salvo neste aparelho.</p>
 <p class="form-error" id="profileStatus" role="status"></p>
 <div class="actions"><button class="primary" id="saveProfile">Salvar perfil</button></div>
 </form></dialog>
 <dialog id="config"><div class="dialog-head"><h2 id="configTitle">Configurações</h2><button class="icon close" aria-label="Fechar">×</button></div>
+<form id="preferencesForm" class="app-preferences">
+<h3>Preferências do app</h3>
+<label>Ao abrir <select name="launchPage"><option value="inicio">Início</option><option value="agenda">Agenda de dívidas</option><option value="cartoes">Cartões</option><option value="bancos">Bancos</option></select></label>
+<label>Animações <select name="animation"><option value="lively">Mais animado</option><option value="soft">Suave</option></select></label>
+<label class="check"><input type="checkbox" name="hideAmounts">Ocultar valores no Início</label>
+<button class="primary" type="submit">Salvar preferências</button>
+<p id="preferencesStatus" class="note" role="status"></p>
+</form>
 <div id="personalAccessSettings" hidden>
 <div class="tools"><button id="registerAccessPasskey" type="button">Cadastrar Face ID</button><button id="lockPersonalAccess" type="button">Sair e bloquear</button></div>
 <p class="note" id="passkeySettingStatus" role="status"></p>

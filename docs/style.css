@@ -134,7 +134,7 @@ summary { color: var(--accent); cursor: pointer; }
 }
 .row-text .brand-badge { display: grid; }
 .brand-badge img, .bank-mark { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
-.bank-mark { background: url("banks/brands.png?v=55") no-repeat; background-size: 500% 500%; }
+.bank-mark { background: url("banks/brands.png?v=56") no-repeat; background-size: 500% 500%; }
 .bank-row { min-height: 65px; }
 .bank-row .row-text { min-height: 44px; }
 .bank-movement-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
@@ -978,3 +978,34 @@ button, a, summary, input, select, textarea, .wallet-selector { touch-action: ma
 .purchase-impact table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: clamp(.65rem,2.65vw,.85rem); }
 .purchase-impact th, .purchase-impact td { text-align: right; padding: 7px 2px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .purchase-impact th:first-child { text-align: left; }
+
+#monthPickerButton {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 0 9px; color: inherit; letter-spacing: inherit;
+  background: transparent; border: 0; font-weight: inherit; text-transform: inherit;
+}
+#monthPickerButton:disabled { opacity: 1; cursor: default; padding: 0; }
+#monthPickerButton:disabled .month-caret { display: none; }
+.month-caret { font-size: .94em; line-height: 1; }
+#monthPickerButton[aria-expanded="true"] .month-caret { transform: rotate(180deg); }
+.month-picker {
+  max-width: 505px; padding: 10px; margin: -7px 0 13px; border-radius: 19px;
+  color: var(--ink); border: 1px solid var(--line); background: var(--paper);
+}
+.month-year { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.picker-months { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; margin-top: 5px; }
+.picker-months button { background: var(--surface); border-radius: 11px; text-transform: capitalize; }
+.picker-months button[aria-pressed="true"] { color: #fff; background: var(--app-ink); font-weight: 740; }
+.wallet-theme .month-picker { background: var(--wallet-tint); color: var(--wallet-ink); border-color: var(--wallet-edge); }
+.wallet-theme .picker-months [aria-pressed="true"] { background: var(--wallet-color); color: var(--wallet-on-color); }
+[data-motion="lively"] .month-picker:not([hidden]) { animation: picker-arrive .22s ease-out both; }
+@keyframes picker-arrive { from { opacity: .65; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { [data-motion="lively"] .month-picker { animation: none; } }
+.app-preferences { padding: 10px; margin: 8px 0 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.app-preferences h3 { margin: 0; font-size: 1rem; }
+.app-preferences .note:empty { display: none; }
+.entry-config .app-preferences { display: none; }
+:is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="lilas"] { background: #eadbff; color: #4a2b78; }
+:is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="menta"] { background: #d6f4e4; color: #235a44; }
+:is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="azul"] { background: #d8ebff; color: #234d7b; }
+:is(#profileAvatar,.profile-photo-preview)[data-avatar-tone="pessego"] { background: #ffe3cf; color: #774023; }

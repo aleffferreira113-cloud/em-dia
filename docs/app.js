@@ -28,6 +28,17 @@ let connection = read(backup, null);
 let bankId = null;
 let month = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).format(new Date());
 let calendarMonth = month;
+let pickerYear = Number(month.slice(0,4));
+const startPages=['inicio','agenda','cartoes','bancos'];
+const preferencesKey='em-dia-preferences';
+const defaultPreferences={launchPage:'inicio',animation:'lively'};
+let preferences;
+try { preferences={...defaultPreferences,...read(preferencesKey,{})}; }
+catch { preferences={...defaultPreferences}; }
+document.documentElement.dataset.motion=preferences.animation;
+const avatarTones=['lilas','menta','azul','pessego'];
+const avatarToneKey='em-dia-avatar-tone';
+let avatarTone=localStorage.getItem(avatarToneKey) || 'lilas';
 let period = '05';
 let page = '';
 const pagePositions = new Map();
@@ -203,13 +214,21 @@ function rememberPage() {
     month,calendarMonth,period,homeMetric,selectedCardId,selectedBankId
   });
 }
+function animateScreen() {
+  if (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const lively=preferences.animation!=='soft';
+  $('#view').animate?.([{opacity:lively ? .76 : .88,transform:lively ? 'translateY(8px)' : 'none'},{opacity:1,transform:'none'}],
+    {duration:lively?230:120,easing:'ease-out'});
+}
 function showNavigation() {
   const state=pagePositions.get(navigation.id);
   if (state) {
     if (state.calendarMonth===today().slice(0,7)) month=state.month;
     ({period,homeMetric,selectedCardId,selectedBankId}=state);
   }
+  setMonthPicker(false);
   render();
+  animateScreen();
   const strip=$('.wallet-selector');
   if (strip) strip.scrollLeft=state?.strip ?? 0;
   const id=navigation.id;
@@ -253,7 +272,11 @@ function render() {
   document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-current',button.dataset.page===navPage?'page':'false'));
   const label = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
   $('#month').textContent = label;
-  $('.month').classList.toggle('bank-month', ['bancos','investimentos','menu'].includes(page));
+  const hasMonth=!['bancos','investimentos','menu'].includes(page);
+  $('.month').classList.toggle('bank-month',!hasMonth);
+  $('#monthPickerButton').disabled=!hasMonth;
+  if (!hasMonth) setMonthPicker(false);
+  else if (!$('#monthPicker').hidden) renderMonthPicker();
   if ($('#syncIndicator')) $('#syncIndicator').textContent = syncState;
   renderProfileAvatar($('#profileAvatar'),profilePhoto);
   if (page==='menu') { renderMenu(detailId); return; }
@@ -1690,8 +1713,46 @@ async function deleteSelected(includeFuture) {
 $('#deleteSingle')?.addEventListener('click',()=>void deleteSelected(false));
 $('#deleteFuture')?.addEventListener('click',()=>void deleteSelected(true));
 document.querySelectorAll('.close').forEach(button=>button.onclick=()=>button.closest('dialog').close());
-$('#prev').onclick=()=>{month=shifted(month+'-01',-1).slice(0,7);render();};
-$('#next').onclick=()=>{month=shifted(month+'-01',1).slice(0,7);render();};
+function renderMonthPicker() {
+  const dates=new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'});
+  $('#pickerYear').textContent=String(pickerYear);
+  $('#pickerMonths').innerHTML=Array.from({length:12},(_,index)=>{
+    const key=pickerYear+'-'+String(index+1).padStart(2,'0');
+    const name=dates.format(new Date(key+'-01T00:00:00Z')).replace('.','');
+    return '<button type="button" data-month-choice="'+key+'" aria-pressed="'+(key===month)+'">'+name+'</button>';
+  }).join('');
+}
+function setMonthPicker(open) {
+  $('#monthPicker').hidden=!open;
+  $('#monthPickerButton').setAttribute('aria-expanded',String(open));
+  if (open) renderMonthPicker();
+}
+function selectViewMonth(value) {
+  month=value;
+  setMonthPicker(false);
+  render();
+  animateScreen();
+}
+$('#monthPickerButton').onclick=()=>{
+  const open=$('#monthPicker').hidden;
+  if (open) pickerYear=Number(month.slice(0,4));
+  setMonthPicker(open);
+};
+$('#previousYear').onclick=()=>{pickerYear=Math.max(1900,pickerYear-1);renderMonthPicker();};
+$('#nextYear').onclick=()=>{pickerYear=Math.min(9998,pickerYear+1);renderMonthPicker();};
+$('#pickerMonths').onclick=event=>{
+  const choice=event.target.closest('[data-month-choice]')?.dataset.monthChoice;
+  if (choice) { selectViewMonth(choice); $('#monthPickerButton').focus({preventScroll:true}); }
+};
+$('#currentMonth').onclick=()=>{selectViewMonth(today().slice(0,7));$('#monthPickerButton').focus({preventScroll:true});};
+$('#prev').onclick=()=>selectViewMonth(shifted(month+'-01',-1).slice(0,7));
+$('#next').onclick=()=>selectViewMonth(shifted(month+'-01',1).slice(0,7));
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && !$('#monthPicker').hidden && !document.querySelector('dialog[open]')) {
+    setMonthPicker(false);
+    $('#monthPickerButton').focus({preventScroll:true});
+  }
+});
 document.querySelector('nav').onclick=event=>{
   const button = event.target.closest('[data-page]');
   if (button) navigate(button.dataset.page);
@@ -1721,6 +1782,7 @@ $('#view').onclick=event=>{
   if (button.dataset.selectBank && banks.some(bank=>bank.id===button.dataset.selectBank)) {
     selectedBankId=button.dataset.selectBank;
     renderBanks();
+    animateScreen();
     $('#view').querySelector('[data-select-bank][aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }
@@ -1730,6 +1792,7 @@ $('#view').onclick=event=>{
   if (button.dataset.selectCard && cardFor(button.dataset.selectCard)) {
     selectedCardId=button.dataset.selectCard;
     renderCards();
+    animateScreen();
     $('#view').querySelector('[data-select-card][aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }
@@ -1769,6 +1832,11 @@ function openSettings(entry=false) {
   const dialog=$('#config');
   dialog.classList.toggle('entry-config',entry);
   $('#configTitle').textContent=entry?'Entrar no Em Dia':'Configurações';
+  const fields=$('#preferencesForm').elements;
+  fields.launchPage.value=startPages.includes(preferences.launchPage)?preferences.launchPage:'inicio';
+  fields.animation.value=preferences.animation==='soft'?'soft':'lively';
+  fields.hideAmounts.checked=hideHomeAmounts;
+  $('#preferencesStatus').textContent='';
   syncStatus('');
   dialog.showModal();
   if (entry) $('#inviteInput').focus();
@@ -1776,6 +1844,25 @@ function openSettings(entry=false) {
 $('.app header .brand').onclick=event=>{
   event.preventDefault();
   navigate('inicio');
+};
+$('#preferencesForm').onsubmit=event=>{
+  event.preventDefault();
+  const fields=event.currentTarget.elements;
+  const saved={
+    launchPage:startPages.includes(fields.launchPage.value)?fields.launchPage.value:'inicio',
+    animation:fields.animation.value==='soft'?'soft':'lively'
+  };
+  const hidden=fields.hideAmounts.checked;
+  const status=$('#preferencesStatus');
+  try {
+    localStorage.setItem(preferencesKey,JSON.stringify(saved));
+    localStorage.setItem('em-dia-hide-home-amounts',String(hidden));
+  } catch { status.textContent='Não foi possível salvar neste aparelho.'; return; }
+  preferences=saved;
+  hideHomeAmounts=hidden;
+  document.documentElement.dataset.motion=saved.animation;
+  render();
+  status.textContent='Preferências salvas neste aparelho.';
 };
 $('#pageBack').onclick=()=>{
   if (navigation.depth>0) { history.back(); return; }
@@ -1785,7 +1872,8 @@ $('#pageBack').onclick=()=>{
     : route==='investimentos' || route==='agenda' || (route==='menu' && detailId) ? 'menu' : 'inicio';
   navigate(fallback,{replace:true});
 };
-function renderProfileAvatar(element,photo) {
+function renderProfileAvatar(element,photo,tone=avatarTone) {
+  element.dataset.avatarTone=avatarTones.includes(tone)?tone:'lilas';
   element.textContent=profileName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR') || '◎';
   if (!/^data:image\/(?:jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(photo)) return;
   const image=document.createElement('img');
@@ -1794,7 +1882,7 @@ function renderProfileAvatar(element,photo) {
   element.replaceChildren(image);
 }
 function previewProfilePhoto() {
-  renderProfileAvatar($('#profilePhotoPreview'),profilePhotoDraft);
+  renderProfileAvatar($('#profilePhotoPreview'),profilePhotoDraft,$('#avatarTone').value);
   $('#removeProfilePhoto').hidden=!profilePhotoDraft;
   $('#editProfilePhoto').hidden=!profilePhotoDraft;
 }
@@ -1853,6 +1941,7 @@ async function openProfileCrop(source) {
     status.textContent='Não foi possível abrir esta foto. Experimente uma imagem JPG ou PNG.';
   }
 }
+$('#avatarTone').onchange=previewProfilePhoto;
 $('#profilePhotoFile').onchange=async event=>{
   const file=event.currentTarget.files[0];
   if (!file) return;
@@ -1928,6 +2017,7 @@ $('#removeProfilePhoto').onclick=()=>{
 $('#settings').onclick=()=>{
   closeProfileCrop();
   profilePhotoDraft=profilePhoto;
+  $('#avatarTone').value=avatarTones.includes(avatarTone)?avatarTone:'lilas';
   previewProfilePhoto();
   $('#profileForm').elements.displayName.value=profileName;
   $('#profileStatus').textContent='';
@@ -1936,13 +2026,16 @@ $('#settings').onclick=()=>{
 $('#profileForm').onsubmit=event=>{
   event.preventDefault();
   const name=event.currentTarget.elements.displayName.value.trim();
+  const tone=avatarTones.includes($('#avatarTone').value)?$('#avatarTone').value:'lilas';
   if ($('#saveProfile').disabled) return;
   try {
     if (profilePhotoDraft!==profilePhoto) localStorage.setItem(profilePhotoKey,profilePhotoDraft);
     localStorage.setItem(profileNameKey,name);
+    localStorage.setItem(avatarToneKey,tone);
   }
   catch { $('#profileStatus').textContent='Não foi possível salvar o perfil neste aparelho.'; return; }
   profileName=name;
+  avatarTone=tone;
   profilePhoto=profilePhotoDraft;
   $('#profileDialog').close();
   render();
@@ -2035,7 +2128,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=55',location.href);
+  const url=new URL('./?v=56',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
@@ -2117,7 +2210,8 @@ function startLegacyAccess() {
     void connect(invite,true);
     return;
   }
-  render();
+  if (!location.hash && startPages.includes(preferences.launchPage) && preferences.launchPage!=='inicio') navigate(preferences.launchPage,{replace:true});
+  else render();
   void refresh();
 }
 window.addEventListener('popstate',restoreNavigation);
