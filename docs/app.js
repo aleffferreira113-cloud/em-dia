@@ -18,6 +18,7 @@ const incomeTypes = {
 };
 const cardFor = id => [...defaultCards,...customCards].find(card => card.id===id);
 let cardId = null;
+let selectedCardId = null;
 const read = (key, fallback) => JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
 let limits, customCards, investments, banks, transfers, incomeCredits, cardBrands;
 let investmentId = null;
@@ -665,28 +666,49 @@ function savedBrand(form) {
   return value.institution || value.color || value.logo ? value : undefined;
 }
 function renderCards() {
-  const content = [...defaultCards,...customCards].map(card => {
-    const open = data.rows.filter(row => cardFor(row.cardId)?.id === card.id && !row.paid);
-    const used = sum(open);
-    const invoice = sum(open.filter(row => row.date.startsWith(month+'-')));
-    const limit = limits[card.id] ?? card.limit;
-    const amount = Number.isSafeInteger(limit) ? money(limit) : 'A informar';
-    const available = Number.isSafeInteger(limit) ? money(limit-used) : '—';
-    const info = brandFor(card.name,cardBrands[card.id]);
-    const percent = Number.isSafeInteger(limit) && limit>0 ? Math.min(100,Math.round(100*used/limit)) : null;
-    return '<article class="panel credit-card branded-card" style="--bank-color:'+info.color+'">'
-      +'<div class="credit-face"><div class="brand-heading">'+brandBadge(info)+'<div><h2>'+escape(card.name)+'</h2><small>Vence dia '+escape(card.day)+'</small></div></div>'
-      +'<p class="invoice-label">Fatura em aberto no mês</p><strong class="invoice-amount">'+money(invoice)+'</strong></div>'
-      +'<dl class="credit-metrics"><div><dt>Limite livre estimado</dt><dd>'+available+'</dd></div>'
-      +'<div><dt>Limite total</dt><dd>'+amount+'</dd></div>'
-      +'<div class="credit-usage"><dt>Comprometido</dt><dd>'+money(used)+'</dd>'
-      +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')+'</div></dl>'
-      +'<div class="credit-actions"><button data-card-limit="'+escape(card.id)+'" class="card-secondary">Editar</button>'
-      +(Number.isSafeInteger(limit) ? '<button data-card-increase="'+escape(card.id)+'" class="card-secondary">Registrar aumento</button>' : '')
-      +'<button class="primary" data-card-purchase="'+escape(card.id)+'">+ Lançar compra</button></div></article>';
-  });
-  $('#view').innerHTML = '<section><div class="section-head"><h2>Cartões de crédito</h2><button class="primary" data-card-add>+ Novo cartão</button></div><div class="credit-grid">'+content.join('')+'</div>'
-    +'<p class="note">Os cartões e os limites sincronizam pelo link compartilhado. A estimativa considera as parcelas em aberto lançadas no Em Dia.</p></section>';
+  const cards = [...defaultCards,...customCards];
+  const card = cardFor(selectedCardId) ?? cards[0];
+  const oldStrip = $('#view').querySelector('.wallet-selector');
+  const scrollLeft = oldStrip?.scrollLeft ?? 0;
+  selectedCardId = card.id;
+
+  const purchases = data.rows.filter(row=>row.type==='debt' && row.cardId===card.id);
+  const monthRows = purchases.filter(row=>row.date.startsWith(month+'-'));
+  const used = sum(purchases.filter(row=>!row.paid));
+  const invoice = sum(monthRows.filter(row=>!row.paid));
+  const limit = limits[card.id] ?? card.limit;
+  const hasLimit = Number.isSafeInteger(limit);
+  const available = hasLimit ? money(limit-used) : 'A informar';
+  const percent = hasLimit && limit>0 ? Math.min(100,Math.round(100*used/limit)) : null;
+  const id = escape(card.id);
+  const info = brandFor(card.name,cardBrands[card.id]);
+  const dueDate = shifted(month+'-'+card.day,0);
+  const days = new Map();
+  for (const row of [...monthRows].sort((a,b)=>a.date.localeCompare(b.date))) {
+    if (!days.has(row.date)) days.set(row.date,[]);
+    days.get(row.date).push(row);
+  }
+  const movements = [...days].map(([date,rows])=>'<section class="wallet-day"><h3>Vencimento em '+dateLabel(date)+'</h3>'+list(rows)+'</section>').join('');
+
+  $('#view').innerHTML = '<section class="wallet"><div class="section-head"><h2>Cartões de crédito</h2><button class="card-secondary" data-card-add>+ Novo cartão</button></div>'
+    +'<div class="wallet-selector" role="group" aria-label="Escolher cartão">'+cards.map(item=>{
+      const brand = brandFor(item.name,cardBrands[item.id]);
+      return '<button type="button" data-select-card="'+escape(item.id)+'" aria-pressed="'+(item.id===card.id)+'">'
+        +brandBadge(brand)+'<span>'+escape(item.name)+'</span></button>';
+    }).join('')+'</div>'
+    +'<article class="wallet-card" style="--bank-color:'+info.color+'"><div class="wallet-art"><div class="brand-heading">'+brandBadge(info)+'<h3>'+escape(card.name)+'</h3></div>'
+    +'<span class="wallet-chip" aria-hidden="true"></span></div>'
+    +'<div class="wallet-invoice"><p>Fatura em aberto</p><strong>'+money(invoice)+'</strong><small>Vencimento da fatura · '+dateLabel(dueDate)+'</small></div></article>'
+    +'<section class="wallet-limits"><div class="wallet-available"><h3>Limite disponível estimado</h3><strong>'+available+'</strong></div>'
+    +(percent!==null ? '<progress value="'+percent+'" max="100" aria-label="Proporção do limite comprometido"></progress>' : '')
+    +'<dl class="wallet-limit-values"><div><dt>Comprometido</dt><dd>'+money(used)+'</dd></div><div><dt>Limite total</dt><dd>'+(hasLimit?money(limit):'A informar')+'</dd></div></dl>'
+    +'<div class="wallet-actions"><button data-card-limit="'+id+'" class="card-secondary">Editar cartão</button>'
+    +(hasLimit ? '<button data-card-increase="'+id+'" class="card-secondary">Registrar aumento</button>' : '')
+    +'<button class="primary" data-card-purchase="'+id+'">+ Lançar compra</button></div></section>'
+    +'<section class="wallet-movements"><h3>Movimentações do mês</h3>'
+    +(movements || empty('Nenhuma compra ou parcela registrada neste mês.'))+'</section></section>';
+  const strip = $('#view').querySelector('.wallet-selector');
+  if (strip) strip.scrollLeft=scrollLeft;
 }
 function parseCardAmount(value) {
   const input = value.trim();
@@ -721,8 +743,10 @@ $('#addCardForm')?.addEventListener('submit',async event=>{
     error.textContent = failure.message || 'Não foi possível sincronizar.';
     return;
   }
+  selectedCardId=next.at(-1).id;
   $('#addCardEditor').close();
   render();
+  $('#view').querySelector('[data-select-card][aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 });
 function openCardLimit(card,increase=false) {
   cardId = card.id;
@@ -1539,6 +1563,12 @@ $('#view').onclick=event=>{
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(); return; }
   if (button.hasAttribute('data-bank-out')) { openBankTransfer(true); return; }
   if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
+  if (button.dataset.selectCard && cardFor(button.dataset.selectCard)) {
+    selectedCardId=button.dataset.selectCard;
+    renderCards();
+    $('#view').querySelector('[data-select-card][aria-pressed="true"]')?.focus({preventScroll:true});
+    return;
+  }
   if (button.hasAttribute('data-card-add')) { openAddCard(); return; }
   if (button.hasAttribute('data-refresh-cdi')) { void fetchCdiHistory(true); return; }
   if (button.dataset.investment || button.hasAttribute('data-investment-add')) {
@@ -1705,7 +1735,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=48',location.href);
+  const url=new URL('./?v=49',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
