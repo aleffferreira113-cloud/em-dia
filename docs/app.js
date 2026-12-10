@@ -8,6 +8,7 @@ const defaultCards = [
   {id:'itau',name:'Itaú',day:'20'}
 ];
 const incomeTypes = {
+  pix:'Pix recebido',
   salary:'Salário',
   advance:'Adiantamento',
   thirteenth:'13º salário',
@@ -164,10 +165,11 @@ function empty(message) {
 }
 function entryRow(row, statement=false) {
     const action = row.paid ? 'Desfazer baixa' : row.type==='income' ? 'Marcar recebido' : 'Marcar pago';
-    const status = row.paid ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
+    const pix = row.type==='income' && row.incomeType==='pix';
+    const status = row.paid && !pix ? row.type==='income' ? ' · Recebido' : ' · Pago' : '';
     const part = row.total>1 ? ' · Parcela '+row.current+'/'+row.total : '';
     const tags = row.type==='income' ? [
-      Object.hasOwn(incomeTypes,row.incomeType) ? incomeTypes[row.incomeType] : '',
+      pix && !row.paid ? 'Pix a receber' : Object.hasOwn(incomeTypes,row.incomeType) ? incomeTypes[row.incomeType] : '',
       banks.find(bank=>bank.id===row.destinationAccount)?.name ?? row.destinationName
     ] : [cardFor(row.cardId)?.name ?? row.cardName];
     const details = tags.filter(Boolean).map(value=>' · '+escape(value)).join('');
@@ -1477,7 +1479,8 @@ function renderStatement(id) {
     +(account?'Extrato · '+escape(account.name):'Extrato')+'</h2></div>'
     +'<dl class="statement-summary"><div><dt>Entradas recebidas</dt><dd class="bank-credit">'+money(received)+'</dd></div>'
     +'<div><dt>Saídas registradas</dt><dd>'+money(spent)+'</dd></div></dl>'
-    +'<div class="bank-movement-actions"><button class="primary" data-add="income">+ Nova entrada</button>'
+    +'<div class="bank-movement-actions"><button class="primary" data-add="income" data-income-account="'+escape(account?.id ?? '')+'">+ Nova entrada</button>'
+    +'<button class="card-secondary" data-add="income" data-income-kind="pix" data-income-account="'+escape(account?.id ?? '')+'">Registrar Pix recebido</button>'
     +(banks.length ? '<button class="card-secondary" data-bank-out="'+escape(account?.id ?? '')+'">Registrar saída</button>' : '')
     +(banks.length>=2 ? '<button class="card-secondary" data-bank-transfer="'+escape(account?.id ?? '')+'">Transferir entre contas</button>' : '')
     +'</div><div class="panel">'+(timeline.length ? timeline.map(row=>row.html).join('') : empty('Nenhuma movimentação neste mês.'))+'</div></section></section>';
@@ -1702,23 +1705,39 @@ async function refresh() {
     busy = false;
   }
 }
-function setIncomeFields(form,row) {
+function setIncomeFields(form,row,kind,accountId) {
   form.elements.incomeType.innerHTML = '<option value="">Sem classificação</option>'
     +Object.entries(incomeTypes).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('');
-  form.elements.incomeType.value = Object.hasOwn(incomeTypes,row?.incomeType) ? row.incomeType : '';
+  const incomeType = row?.incomeType ?? kind;
+  form.elements.incomeType.value = Object.hasOwn(incomeTypes,incomeType) ? incomeType : '';
 
   const accounts = banks.map(bank=>'<option value="'+escape(bank.id)+'">'+escape(bank.name)+'</option>');
   if (row?.destinationAccount && !banks.some(bank=>bank.id===row.destinationAccount)) {
     accounts.push('<option value="'+escape(row.destinationAccount)+'">'+escape(row.destinationName || 'Conta anterior')+'</option>');
   }
   form.elements.destinationAccount.innerHTML = '<option value="">Sem conta vinculada</option>'+accounts.join('');
-  form.elements.destinationAccount.value = row?.destinationAccount || '';
+  form.elements.destinationAccount.value = row?.destinationAccount ?? accountId;
   $('#incomeBankHint').hidden = accounts.length>0;
   $('#incomeCreditError').textContent = '';
   $('#creditExistingIncome').hidden = !row?.paid || !!creditFor(row.id)
     || !banks.some(bank=>bank.id===row.destinationAccount);
 }
-function openEditor(row, type) {
+function updateIncomeEditor(form) {
+  const pix = form.dataset.type==='income' && form.elements.incomeType.value==='pix';
+  $('#entryNameLabel').textContent = pix ? 'Quem mandou o Pix?' : 'Descrição';
+  form.elements.name.placeholder = pix ? 'Nome de quem enviou' : '';
+  $('#editorTitle').textContent = edit ? 'Editar lançamento'
+    : pix ? 'Registrar Pix recebido' : form.dataset.type==='income' ? 'Nova entrada' : 'Nova dívida';
+  form.elements.destinationAccount.required = pix;
+}
+$('#entry').elements.incomeType.addEventListener('change',event=>{
+  const form = event.currentTarget.form;
+  if (!edit && event.currentTarget.value==='pix') {
+    form.elements.paid.checked = true;
+  }
+  updateIncomeEditor(form);
+});
+function openEditor(row, type, {kind='',accountId=''}={}) {
   const form = $('#entry');
   form.reset();
   edit = row;
@@ -1731,17 +1750,17 @@ function openEditor(row, type) {
   $('#installmentHint').textContent = 'A data e o status de pagamento mudam só nesta parcela.';
   $('#entryError').textContent = '';
   form.dataset.type = type;
-  $('#editorTitle').textContent = row ? 'Editar lançamento' : type==='income' ? 'Novo ganho' : 'Nova dívida';
   $('#paidLabel').textContent = type==='income' ? 'Já recebi' : 'Já paguei';
   $('#installments').hidden = type==='income' || !!row;
   $('#incomeDetails').hidden = type!=='income';
-  if (type==='income') setIncomeFields(form,row);
+  if (type==='income') setIncomeFields(form,row,kind,accountId);
+  updateIncomeEditor(form);
   $('#remove').hidden = !row;
   const defaultDay = type==='debt' && period!=='other' ? period : today().slice(-2);
-  form.elements.date.value = row?.date || month+'-'+Math.min(Number(defaultDay),28).toString().padStart(2,'0');
+  form.elements.date.value = row?.date ?? (kind==='pix' ? today() : month+'-'+Math.min(Number(defaultDay),28).toString().padStart(2,'0'));
   form.elements.name.value = row?.name || '';
   form.elements.amount.value = row ? (row.amount/100).toFixed(2).replace('.',',') : '';
-  form.elements.paid.checked = !!row?.paid;
+  form.elements.paid.checked = row?.paid ?? kind==='pix';
   $('#editor').showModal();
 }
 $('#creditExistingIncome')?.addEventListener('click',async ()=>{
@@ -1777,6 +1796,10 @@ $('#entry').addEventListener('submit',async event=>{
     if (Object.hasOwn(incomeTypes,incomeType)) row.incomeType = incomeType;
     const destinationId = values.get('destinationAccount');
     const selectedBank = banks.find(bank=>bank.id===destinationId);
+    if (incomeType==='pix' && !selectedBank && (!edit?.destinationAccount || destinationId!==edit.destinationAccount)) {
+      $('#entryError').textContent = 'Escolha a conta em que o Pix caiu.';
+      return;
+    }
     if (selectedBank) {
       row.destinationAccount = selectedBank.id;
       row.destinationName = selectedBank.name;
@@ -1982,7 +2005,7 @@ $('#view').onclick=event=>{
     return;
   }
   if (button.hasAttribute('data-connect')) openSettings();
-  if (add) openEditor(null,add);
+  if (add) openEditor(null,add,{kind:button.dataset.incomeKind,accountId:button.dataset.incomeAccount});
   if (editId) {
     const row = data.rows.find(row=>row.id===editId);
     if (row) openEditor(row,row.type);
@@ -2300,7 +2323,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=60',location.href);
+  const url=new URL('./?v=61',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}

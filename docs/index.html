@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" type="image/png" href="em-dia-icon.png?v=60"><link rel="manifest" href="manifest.webmanifest?v=60"><link rel="apple-touch-icon" href="em-dia-icon.png?v=60">
-<link rel="stylesheet" href="style.css?v=60"><title>Em Dia</title>
-<script src="app.js?v=60" defer></script>
-<script src="access.js?v=60" defer></script>
-<script src="bank-import.js?v=60" defer></script>
+<link rel="icon" type="image/png" href="em-dia-icon.png?v=61"><link rel="manifest" href="manifest.webmanifest?v=61"><link rel="apple-touch-icon" href="em-dia-icon.png?v=61">
+<link rel="stylesheet" href="style.css?v=61"><title>Em Dia</title>
+<script src="app.js?v=61" defer></script>
+<script src="access.js?v=61" defer></script>
+<script src="bank-import.js?v=61" defer></script>
 </head>
 <body>
 <main id="personalAccess" class="personal-access" hidden>
 <section class="hero access-panel">
-<div class="brand"><span class="logo"><img src="brand.svg?v=60" alt=""></span> Em Dia</div>
+<div class="brand"><span class="logo"><img src="brand.svg?v=61" alt=""></span> Em Dia</div>
 <h1 id="accessTitle">Acesso ao Em Dia</h1>
 <p class="note" id="accessDescription">Conferindo o acesso…</p>
 <form id="accessForm" hidden>
@@ -27,7 +27,7 @@
 </section>
 </main>
 <div class="app" inert>
-<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=60" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
+<header><div class="app-header-leading"><button id="pageBack" type="button" class="icon" aria-label="Voltar" hidden>‹</button><a class="brand" href="#inicio"><span class="logo"><img src="brand.svg?v=61" alt=""></span> Em Dia</a></div><div class="header-actions"><span id="syncIndicator" class="sync-indicator"></span><button id="settings" class="icon profile-button" aria-label="Meu perfil"><span id="profileAvatar" aria-hidden="true">◎</span></button></div></header>
 <main>
 <div class="month"><button id="prev" class="icon" aria-label="Mês anterior">‹</button><h1><button type="button" id="monthPickerButton" aria-expanded="false" aria-controls="monthPicker"><span id="month">Visão geral</span><span class="month-caret" aria-hidden="true">⌄</span></button></h1><button id="next" class="icon" aria-label="Próximo mês">›</button></div>
 <section id="monthPicker" class="month-picker" aria-label="Escolher mês" hidden>
@@ -67,7 +67,7 @@
 </form></dialog>
 <dialog id="editor"><form id="entry">
 <div class="dialog-head"><h2 id="editorTitle"></h2><button type="button" class="icon close" aria-label="Fechar">×</button></div>
-<label>Descrição <input name="name" required maxlength="120"></label>
+<label><span id="entryNameLabel">Descrição</span> <input name="name" required maxlength="120"></label>
 <div class="fields"><label>Valor em reais <input name="amount" inputmode="decimal" placeholder="0,00" required></label><label>Data <input name="date" type="date" required></label></div>
 <div id="incomeDetails" hidden>
 <div class="fields"><label>Tipo de entrada <select name="incomeType"></select></label><label>Conta de destino <select name="destinationAccount"></select></label></div>
