@@ -678,7 +678,7 @@ function accruedInvestment(item,asOf=today()) {
     const ir=taxable ? Math.max(0,gross-iof)*irRate : 0;
     return {principal:sum.principal+lot.amount,gross:sum.gross+gross,
       tax:sum.tax+iof+ir,net:taxable ? sum.net+gross-iof-ir : null};
-  },{principal:0,gross:0,tax:0,net:0});
+  },{principal:item.untrackedBalance ?? 0,gross:0,tax:0,net:0});
 }
 function addContribution(lot) {
   const node = $('#contributionTemplate').content.firstElementChild.cloneNode(true);
@@ -718,6 +718,7 @@ function validInvestment(item) {
   const cents = value => Number.isSafeInteger(value) && value>=0 && value<=100000000000;
   return item && typeof item.id==='string' && /^[\w-]{1,100}$/.test(item.id)
     && text(item.bank,45) && text(item.product,65)
+    && (item.untrackedBalance===undefined || cents(item.untrackedBalance))
     && cents(item.balance) && Number.isFinite(item.cdi) && item.cdi>0 && item.cdi<=1000
     && (item.yield===null || cents(item.yield))
     && (item.redeemable===null || cents(item.redeemable))
@@ -762,6 +763,7 @@ $('#investmentForm')?.addEventListener('submit',async event=>{
     balance:parseCardAmount(fields.balance.value),cdi:Number(fields.cdi.value.trim().replace(',','.')),
     yield:optional(fields.yield),yieldType:current?.yieldType ?? null,redeemable:optional(fields.redeemable),guarantee:fields.guarantee.checked,
     ...(fields.trackingSince.value ? {trackingSince:fields.trackingSince.value} : {}),
+    ...(current?.untrackedBalance!=null ? {untrackedBalance:current.untrackedBalance} : {}),
     lots,taxTreatment:fields.taxTreatment.value,netYield:current?.netYield ?? null,
     redemptionUpdatedAt:current?.redemptionUpdatedAt
   };
@@ -1426,7 +1428,8 @@ function renderBanks() {
     const overview = banks.map(item=>walletOverviewTile('bank',item,getBrand(item),item.amount,'Saldo informado'));
     $('#view').innerHTML='<section class="wallet wallet-overview bank-wallet">'+top+'</section>'
       +walletOverview('Saldo total das contas',sum(banks),overview,'Nenhuma conta cadastrada.',
-        '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+'</section>';
+        '<div class="bank-movement-actions"><button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>'
+        +(banks.length ? '<button type="button" class="home-link" data-bank-invest="">Investir</button>' : '')+'</div>')+'</section>';
     restoreWalletStrip(previous);
     return;
   }
@@ -1435,6 +1438,7 @@ function renderBanks() {
   const updated = Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(date) : '';
   const shortcuts = [
     ['statement','Ver extrato','data-open-page="extrato/'+id+'"'],
+    ['chart','Investir','data-bank-invest="'+id+'"'],
     ['debt','Atualizar saldo','data-bank-id="'+id+'"'],
     ['income','Registrar saída','data-bank-out="'+id+'"']
   ];
@@ -1449,6 +1453,93 @@ function renderBanks() {
   const strip=$('#view').querySelector('.wallet-selector');
   if (strip) strip.scrollLeft=previous;
 }
+function openBankInvestment(accountId) {
+  const form = $('#bankInvestmentForm');
+  form.reset();
+  form.dataset.aporteId=uniqueId();
+  const {origin,destination,date} = form.elements;
+  origin.innerHTML = banks.map(bank=>'<option value="'+escape(bank.id)+'">'+escape(bank.name)+'</option>').join('');
+  if (banks.some(bank=>bank.id===accountId)) origin.value=accountId;
+  destination.innerHTML='<option value="">Escolha um investimento</option>'
+    +investments.map(item=>'<option value="'+escape(item.id)+'">'+escape(item.product+' · '+item.bank)+'</option>').join('')
+    +'<option value=":new">Criar caixinha ou investimento</option>';
+  if (!investments.length) destination.value=':new';
+  date.max=date.value=today();
+  $('#bankInvestmentError').textContent='';
+  updateBankInvestmentForm(form);
+  $('#bankInvestmentEditor').showModal();
+}
+function updateBankInvestmentForm(form) {
+  const {origin,destination,amount,product,cdi,recorded} = form.elements;
+  const creating = destination.value===':new';
+  $('#newBankInvestment').hidden=!creating;
+  product.required=cdi.required=creating;
+  const item = investments.find(item=>item.id===destination.value);
+  $('#existingBankContribution').hidden=!item?.lots?.length;
+  if (!item?.lots?.length) recorded.checked=false;
+  const bank=banks.find(item=>item.id===origin.value);
+  const cents=parseCardAmount(amount.value);
+  $('#bankInvestmentBalance').textContent=bank ? 'Saldo em '+bank.name+' · '+money(bank.amount)
+    +(cents>0 ? ' → '+money(bank.amount-cents)+' após o aporte' : '') : '';
+}
+function bankInvestmentChanges({bank,item,lot,newItem,recorded,id}) {
+  const target = item ?? newItem;
+  if (recorded) {
+    const matches = entry=>entry.date===lot.date && entry.amount===lot.amount;
+    const registered = item?.lots?.filter(matches).length ?? 0;
+    const debited = transfers.filter(entry=>entry.kind==='investment' && entry.investmentId===target.id && matches(entry)).length;
+    if (registered<=debited) throw Error('Nenhum aporte com esse valor e data está pendente de débito nesse investimento.');
+  }
+  const next = recorded ? item : {
+    ...target,
+    ...(item && !item.lots?.length && item.balance>0 ? {untrackedBalance:item.balance} : {}),
+    balance:target.balance+lot.amount,
+    lots:[...(target.lots ?? []),lot]
+  };
+  if (!validInvestment(next)) throw Error('Confira o investimento, o percentual do CDI e os aportes.');
+  const updatedAt=new Date().toISOString();
+  const movement={id,kind:'investment',from:bank.name,fromId:bank.id,to:target.product,
+    description:target.product,investmentId:target.id,amount:lot.amount,date:lot.date};
+  return {
+    banks:banks.map(account=>account.id===bank.id ? {...account,amount:account.amount-lot.amount,updatedAt} : account),
+    investments:item ? investments.map(investment=>investment.id===item.id ? next : investment) : [...investments,next],
+    transfers:[...transfers,movement]
+  };
+}
+$('#bankInvestmentForm').addEventListener('input',event=>updateBankInvestmentForm(event.currentTarget));
+$('#bankInvestmentForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const {origin,destination,amount,date,product,cdi,taxTreatment,recorded} = event.currentTarget.elements;
+  const button=$('#saveBankInvestment');
+  if (button.disabled) return;
+  const error=$('#bankInvestmentError');
+  error.textContent='';
+  const bank=banks.find(item=>item.id===origin.value);
+  const item=investments.find(item=>item.id===destination.value);
+  const lot={amount:parseCardAmount(amount.value),date:date.value};
+  if (!bank || !validLot(lot) || (!item && destination.value!==':new')) {
+    error.textContent='Confira a conta, o investimento, o valor e a data.';
+    return;
+  }
+  const newItem=item ? null : {
+    id:uniqueId(),bank:bank.name,product:product.value.trim(),balance:0,
+    cdi:Number(cdi.value.trim().replace(',','.')),taxTreatment:taxTreatment.value,
+    yield:null,yieldType:null,redeemable:null,guarantee:false
+  };
+  button.disabled=true;
+  try {
+    const id=event.currentTarget.dataset.aporteId;
+    if (!transfers.some(movement=>movement.kind==='investment' && movement.id===id)) {
+      await updateDetails(bankInvestmentChanges({bank,item,lot,newItem,recorded:!!item && recorded.checked,id}));
+    }
+    $('#bankInvestmentEditor').close();
+    message('Aporte registrado no extrato e descontado do saldo da conta.');
+  } catch(failure) {
+    error.textContent=failure.message || 'Não foi possível sincronizar.';
+  } finally {
+    button.disabled=false;
+  }
+});
 function bankTabs() {
   return '<div class="tabs bank-tabs" aria-label="Bancos">'+[['bancos','Contas'],['extrato','Extrato']].map(([id,label])=>
     '<button type="button" data-open-page="'+id+'" aria-pressed="'+(id===page)+'" class="'+(id===page?'selected':'')+'">'+label+'</button>').join('')+'</div>';
@@ -1466,9 +1557,10 @@ function renderStatement(id) {
   const timeline = [
     ...incomes.map(row=>({date:row.date,html:entryRow(row,true)})),
     ...movements.map(row=>{
-      const debit = outgoing(row);
+      const investment = row.kind==='investment';
+      const debit = outgoing(row) || investment;
       const transferOut = account && (row.fromId ? row.fromId===account.id : row.from===account.name);
-      const type = row.kind==='pix' ? 'Pix enviado' : 'Outra saída';
+      const type = investment ? 'Aporte em investimento' : row.kind==='pix' ? 'Pix enviado' : 'Outra saída';
       const title = debit ? row.description || type : row.from+' → '+row.to;
       const detail = debit ? type+' · '+row.from : 'Transferência entre contas';
       return {date:row.date,html:'<div class="row"><span class="statement-symbol" aria-hidden="true">'+(debit?'↗':'⇄')+'</span>'
@@ -1980,6 +2072,7 @@ $('#view').onclick=event=>{
     active?.focus({preventScroll:true});
     return;
   }
+  if (button.hasAttribute('data-bank-invest')) { openBankInvestment(button.dataset.bankInvest); return; }
   if (button.hasAttribute('data-bank-transfer')) { openBankTransfer(false,button.dataset.bankTransfer); return; }
   if (button.hasAttribute('data-bank-out')) { openBankTransfer(true,button.dataset.bankOut); return; }
   if (button.hasAttribute('data-debt-chat')) { openDebtChat(); return; }
@@ -2324,7 +2417,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=62',location.href);
+  const url=new URL('./?v=63',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
