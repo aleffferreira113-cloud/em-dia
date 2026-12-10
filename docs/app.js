@@ -936,12 +936,13 @@ function walletSelector(kind, items, selected, getBrand, label) {
 }
 function walletOverview(label, total, rows, emptyLabel, action='') {
   return '<section class="wallet-overview-total"><h3>'+label+'</h3><strong>'+money(total)+'</strong>'+action+'</section>'
-    +'<section class="wallet-overview-list">'+(rows.join('') || empty(emptyLabel))+'</section>';
+    +(rows.length ? '<div class="wallet-overview-grid">'+rows.join('')+'</div>' : empty(emptyLabel));
 }
-function walletOverviewRow(kind, item, brand, value, detail) {
-  return '<button type="button" class="wallet-overview-row" data-select-'+kind+'="'+escape(item.id)+'">'
-    +brandBadge(brand)+'<span><b>'+escape(item.name)+'</b><small>'+detail+'</small></span>'
-    +'<strong>'+money(value)+'</strong><span aria-hidden="true">›</span></button>';
+function walletOverviewTile(kind, item, brand, value, detail) {
+  return '<button type="button" class="wallet-overview-tile" data-select-'+kind+'="'+escape(item.id)+'" style="--bank-color:'+brand.color+'">'
+    +'<span class="wallet-tile-top">'+brandBadge(brand)+'<span class="wallet-tile-arrow" aria-hidden="true">↗</span></span>'
+    +'<span class="wallet-tile-name">'+escape(item.name)+'</span>'
+    +'<span class="wallet-tile-numbers"><strong>'+money(value)+'</strong><small>'+escape(detail)+'</small></span></button>';
 }
 function restoreWalletStrip(position) {
   const strip = $('#view').querySelector('.wallet-selector');
@@ -964,7 +965,7 @@ function renderCards() {
       }
     }
     const amounts = cards.map(item=>({item,amount:dueByCard.get(item.id) ?? 0}));
-    const overview = amounts.map(({item,amount})=>walletOverviewRow('card',item,getBrand(item),amount,
+    const overview = amounts.map(({item,amount})=>walletOverviewTile('card',item,getBrand(item),amount,
       'Vence em '+dateLabel(shifted(month+'-'+item.day,0))));
     $('#view').innerHTML='<section class="wallet wallet-overview">'+top+'</section>'
       +walletOverview('Total das faturas em aberto no mês',sum(amounts),overview,'Nenhum cartão cadastrado.')+'</section>';
@@ -1422,7 +1423,7 @@ function renderBanks() {
     +'<div class="section-head"><h2 id="bankWalletTitle">Minhas contas</h2><button class="wallet-add" data-bank-add>+ Nova conta</button></div>'
     +walletSelector('bank',banks,bank,getBrand,'Escolher conta');
   if (!bank) {
-    const overview = banks.map(item=>walletOverviewRow('bank',item,getBrand(item),item.amount,'Saldo informado'));
+    const overview = banks.map(item=>walletOverviewTile('bank',item,getBrand(item),item.amount,'Saldo informado'));
     $('#view').innerHTML='<section class="wallet wallet-overview bank-wallet">'+top+'</section>'
       +walletOverview('Saldo total das contas',sum(banks),overview,'Nenhuma conta cadastrada.',
         '<button type="button" class="home-link" data-open-page="extrato">Ver extrato geral ›</button>')+'</section>';
@@ -2323,7 +2324,7 @@ $('#inviteForm')?.addEventListener('submit',event=>{
 });
 $('#shareLink').onclick=async ()=>{
   if (!connection) return;
-  const url=new URL('./?v=61',location.href);
+  const url=new URL('./?v=62',location.href);
   url.hash=new URLSearchParams({endpoint:connection.endpoint,key:connection.key}).toString();
   try {await navigator.clipboard.writeText(url.href);syncStatus('Link compartilhado copiado. Ele abre os dados sincronizados.');}
   catch {prompt('Copie o link de acesso',url.href);}
